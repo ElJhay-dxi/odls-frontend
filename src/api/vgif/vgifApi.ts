@@ -7,6 +7,10 @@ export interface VgifPoint {
   linkedPlantCode?: string | null;
   hasAg15: boolean;
   hasAg12: boolean;
+  /** The meter feeds more than the linked plant; the plant's own gas comes from its Fuel Readings. */
+  sharedMeter: boolean;
+  othersName?: string | null;
+  plantShareName?: string | null;
   displayOrder: number;
   isActive: boolean;
 }
@@ -224,9 +228,12 @@ export interface VgifCostRow {
   date: string; gasMmbtu: number | null; generationMwh: number | null; tariff: number | null; gasPrice: number | null;
   costOfGas: number | null; revenue: number | null; heatRateHhv: number | null; heatRateLhv: number | null;
   capacityFactor: number | null; gasCostPerMwh: number | null;
+  totalGasMmbtu: number | null; totalCost: number | null; plantMmscf: number | null; btuPerScf: number | null;
+  othersGasMmbtu: number | null; othersCost: number | null; othersPercent: number | null; missingUnits: string[];
 }
 export interface VgifCost {
-  pointCode: string; pointName: string; generationSource?: string | null; capacityMw?: number | null;
+  pointCode: string; pointName: string; generationSource?: string | null; plantLabel?: string | null; capacityMw?: number | null;
+  sharedMeter: boolean; othersName?: string | null;
   notes: string[]; rows: VgifCostRow[]; total: VgifCostRow;
 }
 
@@ -251,19 +258,65 @@ export const saveBlob = (blob: Blob, name: string) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-// ── AG12 analysis ──
-export interface VgifStat { mean: number | null; min: number | null; max: number | null }
-export interface VgifAg12Series {
-  pointId: string; code: string; readings: number; expected: number; abnormal: number;
-  days: { date: string; readings: number; abnormal: number; fields: Record<string, VgifStat> }[];
-  overall: Record<string, VgifStat>; stdDev: Record<string, number | null>;
+// ── Gas specification ──
+export interface VgifSpecItem { field: string; target?: number | null; min?: number | null; max?: number | null }
+export interface VgifSpec {
+  id: string; name: string; effectiveFrom: string; notes?: string | null; items: VgifSpecItem[];
+  createdByName: string; createdOn: string; modifiedByName?: string | null; modifiedOn?: string | null;
 }
+export type SaveVgifSpec = { name: string; effectiveFrom: string; notes?: string | null; items: VgifSpecItem[] };
+
+// ── AG12 analysis ──
+export type VgifBucketKind = 'auto' | 'raw' | 'hour' | 'day' | 'week' | 'month' | 'year';
+export interface VgifStat { mean: number | null; min: number | null; max: number | null; std?: number | null; n?: number }
+export interface VgifSeries {
+  bucket: Exclude<VgifBucketKind, 'auto'>; from: string; to: string; spec: VgifSpec | null;
+  series: {
+    pointId: string; code: string; readings: number;
+    points: { start: string; label: string; readings: number; days: number; v: Record<string, VgifStat> }[];
+    overall: Record<string, VgifStat>;
+  }[];
+}
+export interface VgifSpecComponent {
+  field: string; label: string; unit?: string | null; isComposition: boolean;
+  actual: number | null; min: number | null; max: number | null; std: number | null;
+  target: number | null; specMin: number | null; specMax: number | null;
+  deviation: number | null; deviationPct: number | null; daysBelow: number; daysAbove: number;
+}
+export interface VgifSpecCompare {
+  spec: VgifSpec | null; specChanged?: boolean;
+  points: {
+    pointId: string; code: string; days: number; readings: number; components: VgifSpecComponent[];
+    worstDays: { date: string; score: number; top: { field: string; label: string; deviation: number }[] }[];
+    daily: { date: string; v: Record<string, number | null> }[];
+  }[];
+}
+export interface VgifCoverage { pointId: string; code: string; days: { date: string; readings: number; abnormal: number }[] }
+export interface VgifReport {
+  pointCode: string; pointName: string; group: 'day' | 'week' | 'month' | 'year'; from: string; to: string;
+  daysInRange: number; daysWithData: number; readings: number; specName?: string | null;
+  columns: { key: string; label: string; unit?: string | null; digits: number }[];
+  rows: { start: string; label: string; readings: number; days: number; v: Record<string, number | null>; breach: Record<string, 'above' | 'below'> }[];
+  average: Record<string, number | null>; min: Record<string, number | null>; max: Record<string, number | null>;
+  std: Record<string, number | null>; target: Record<string, number | null>;
+}
+
+const multi = { paramsSerializer: { indexes: null } } as const;
 export const vgifAnalysisApi = {
-  ag12: (pointIds: string[], from: string, to: string) =>
-    axiosInstance.get<VgifAg12Series[]>('/vgif/analysis/ag12', {
-      params: { pointIds, from, to },
-      paramsSerializer: { indexes: null },
-    }),
+  specs: () => axiosInstance.get<VgifSpec[]>('/vgif/specs'),
+  addSpec: (s: SaveVgifSpec) => axiosInstance.post('/vgif/specs', s),
+  updateSpec: (id: string, s: SaveVgifSpec) => axiosInstance.put(`/vgif/specs/${id}`, s),
+  deleteSpec: (id: string) => axiosInstance.delete(`/vgif/specs/${id}`),
+  series: (pointIds: string[], fields: string[], from: string, to: string, bucket: VgifBucketKind) =>
+    axiosInstance.get<VgifSeries>('/vgif/analysis/series', { params: { pointIds, fields, from, to, bucket }, ...multi }),
+  specCompare: (pointIds: string[], from: string, to: string) =>
+    axiosInstance.get<VgifSpecCompare>('/vgif/analysis/spec-compare', { params: { pointIds, from, to }, ...multi }),
+  coverage: (pointIds: string[], from: string, to: string) =>
+    axiosInstance.get<VgifCoverage[]>('/vgif/analysis/coverage', { params: { pointIds, from, to }, ...multi }),
+  report: (pointId: string, from: string, to: string, group: string) =>
+    axiosInstance.get<VgifReport>('/vgif/analysis/report', { params: { pointId, from, to, group } }),
+  reportExport: (kind: 'excel' | 'pdf', pointId: string, from: string, to: string, group: string) =>
+    axiosInstance.get<Blob>(`/vgif/analysis/report/export/${kind}`, { params: { pointId, from, to, group }, responseType: 'blob' }),
 };
 
 // ── Bulk delete ──

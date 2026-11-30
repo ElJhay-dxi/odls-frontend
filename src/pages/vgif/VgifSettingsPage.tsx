@@ -10,7 +10,7 @@ import PageHeader from '../../components/shared/PageHeader';
 import { usePermission } from '../../hooks/usePermission';
 import { powerPlantApi } from '../../api/masterData/powerPlantApi';
 import type { PowerPlant } from '../../types/masterData';
-import { vgifApi, vgifReportsApi, apiError, fmt, type SaveVgifPoint, type VgifPoint, type VgifRate, type VgifSettings } from '../../api/vgif/vgifApi';
+import { vgifApi, vgifReportsApi, vgifAnalysisApi, apiError, fmt, AG12_FIELDS, type VgifSpec, type VgifSpecItem, type SaveVgifPoint, type VgifPoint, type VgifRate, type VgifSettings } from '../../api/vgif/vgifApi';
 
 export default function VgifSettingsPage() {
   const canCreate = usePermission('vgif.settings.create');
@@ -53,6 +53,7 @@ export default function VgifSettingsPage() {
     { field: 'linkedPlantCode', headerName: 'Linked plant', width: 120 },
     { field: 'hasAg15', headerName: 'AG15', width: 80, type: 'boolean' },
     { field: 'hasAg12', headerName: 'AG12', width: 80, type: 'boolean' },
+    { field: 'sharedMeter', headerName: 'Shared', width: 80, type: 'boolean' },
     { field: 'isActive', headerName: 'Status', width: 100, renderCell: ({ value }) => <Chip size="small" color={value ? 'success' : 'default'} label={value ? 'Active' : 'Inactive'} /> },
     ...(canEdit || canDelete ? [{
       field: 'actions', headerName: '', width: 90, sortable: false,
@@ -135,6 +136,9 @@ export default function VgifSettingsPage() {
         <Grid size={12}>
           <RatesCard canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} onMessage={setMsg} />
         </Grid>
+        <Grid size={12}>
+          <SpecsCard canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} onMessage={setMsg} />
+        </Grid>
       </Grid>
 
       {editing && (
@@ -166,14 +170,14 @@ function PointDialog({ point, plants, nextOrder, onClose, onSaved }: {
   point: VgifPoint | null; plants: PowerPlant[]; nextOrder: number; onClose: () => void; onSaved: () => void;
 }) {
   const [f, setF] = useState<SaveVgifPoint>(() => point
-    ? { code: point.code, name: point.name, linkedPlantCode: point.linkedPlantCode ?? '', hasAg15: point.hasAg15, hasAg12: point.hasAg12, displayOrder: point.displayOrder, isActive: point.isActive }
-    : { code: '', name: '', linkedPlantCode: '', hasAg15: true, hasAg12: true, displayOrder: nextOrder, isActive: true });
+    ? { code: point.code, name: point.name, linkedPlantCode: point.linkedPlantCode ?? '', hasAg15: point.hasAg15, hasAg12: point.hasAg12, sharedMeter: point.sharedMeter, othersName: point.othersName ?? '', plantShareName: point.plantShareName ?? '', displayOrder: point.displayOrder, isActive: point.isActive }
+    : { code: '', name: '', linkedPlantCode: '', hasAg15: true, hasAg12: true, sharedMeter: false, othersName: '', plantShareName: '', displayOrder: nextOrder, isActive: true });
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof SaveVgifPoint>(k: K, v: SaveVgifPoint[K]) => setF((s) => ({ ...s, [k]: v }));
 
   const save = async () => {
     if (!f.code.trim() || !f.name.trim()) { setError('Code and name are required.'); return; }
-    const body = { ...f, code: f.code.trim().toUpperCase(), name: f.name.trim(), linkedPlantCode: f.linkedPlantCode || null };
+    const body = { ...f, code: f.code.trim().toUpperCase(), name: f.name.trim(), linkedPlantCode: f.linkedPlantCode || null, othersName: f.othersName?.trim() || null, plantShareName: f.plantShareName?.trim() || null };
     try { if (point) await vgifApi.updatePoint(point.id, body); else await vgifApi.addPoint(body); onSaved(); }
     catch (e) { setError(apiError(e, 'Could not save the point.')); }
   };
@@ -200,6 +204,26 @@ function PointDialog({ point, plants, nextOrder, onClose, onSaved }: {
             <FormControlLabel control={<Switch checked={f.hasAg12} onChange={(e) => set('hasAg12', e.target.checked)} />} label="Has AG12 (composition)" />
             <FormControlLabel control={<Switch checked={f.isActive} onChange={(e) => set('isActive', e.target.checked)} />} label="Active" />
           </Grid>
+          <Grid size={12}>
+            <FormControlLabel disabled={!f.linkedPlantCode}
+              control={<Switch checked={f.sharedMeter && !!f.linkedPlantCode} onChange={(e) => set('sharedMeter', e.target.checked)} />}
+              label="Shared meter: the linked plant's own gas comes from its Fuel Readings" />
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 6 }}>
+              For a meter that also feeds other stations (e.g. TTPC). The cost report then splits the gas into the linked plant and the balance.
+            </Typography>
+          </Grid>
+          {f.sharedMeter && !!f.linkedPlantCode && (
+            <>
+              <Grid size={6}>
+                <TextField size="small" fullWidth label="Name for the linked plant's share" placeholder="e.g. Station 2"
+                  value={f.plantShareName ?? ''} onChange={(e) => set('plantShareName', e.target.value)} />
+              </Grid>
+              <Grid size={6}>
+                <TextField size="small" fullWidth label="Name for the other consumers" placeholder="e.g. CENIT & Station 3"
+                  value={f.othersName ?? ''} onChange={(e) => set('othersName', e.target.value)} />
+              </Grid>
+            </>
+          )}
         </Grid>
         {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
       </DialogContent>
@@ -292,5 +316,125 @@ function RatesCard({ canCreate, canEdit, canDelete, onMessage }: {
         </Dialog>
       )}
     </Card>
+  );
+}
+
+/** Delivered-gas specification: per AG12 value a target and optional limits, each version applying from a date. */
+function SpecsCard({ canCreate, canEdit, canDelete, onMessage }: {
+  canCreate: boolean; canEdit: boolean; canDelete: boolean; onMessage: (m: { ok: boolean; text: string }) => void;
+}) {
+  const [specs, setSpecs] = useState<VgifSpec[]>([]);
+  const [editing, setEditing] = useState<VgifSpec | 'new' | null>(null);
+  const load = () => vgifAnalysisApi.specs().then((r) => setSpecs(r.data)).catch(() => setSpecs([]));
+  useEffect(() => { load(); }, []);
+
+  const remove = async (sp: VgifSpec) => {
+    try { await vgifAnalysisApi.deleteSpec(sp.id); load(); onMessage({ ok: true, text: 'Specification removed.' }); }
+    catch (e) { onMessage({ ok: false, text: apiError(e, 'Could not remove the specification.') }); }
+  };
+
+  const columns: GridColDef<VgifSpec>[] = [
+    { field: 'effectiveFrom', headerName: 'From', width: 130, valueFormatter: (x: string) => dayjs(x).format('DD MMM YYYY') },
+    { field: 'name', headerName: 'Name', flex: 1, minWidth: 240 },
+    { field: 'items', headerName: 'Values', width: 110, sortable: false, valueFormatter: (x: VgifSpecItem[]) => `${x.length}` },
+    { field: 'limits', headerName: 'With limits', width: 110, sortable: false, valueGetter: (_: unknown, r) => r.items.filter((i) => i.min != null || i.max != null).length },
+    { field: 'notes', headerName: 'Notes', flex: 1, minWidth: 200 },
+    ...(canEdit || canDelete ? [{
+      field: 'actions', headerName: '', width: 90, sortable: false,
+      renderCell: ({ row }: { row: VgifSpec }) => (
+        <>
+          {canEdit && <IconButton size="small" onClick={() => setEditing(row)}><Edit fontSize="small" /></IconButton>}
+          {canDelete && <IconButton size="small" color="error" onClick={() => remove(row)}><Delete fontSize="small" /></IconButton>}
+        </>
+      ),
+    } as GridColDef<VgifSpec>] : []),
+  ];
+
+  return (
+    <Card variant="outlined">
+      <CardContent>
+        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+          <Box>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>Gas specification</Typography>
+            <Typography variant="caption" color="text.secondary">
+              Target composition and optional limits for delivered gas. AG12 Analysis compares readings against the specification in force on each day.
+            </Typography>
+          </Box>
+          {canCreate && <Button size="small" startIcon={<Add />} onClick={() => setEditing('new')}>Add specification</Button>}
+        </Stack>
+        <Box sx={{ height: 220 }}>
+          <DataGrid rows={specs} columns={columns} density="compact" disableRowSelectionOnClick hideFooter />
+        </Box>
+      </CardContent>
+      {editing && (
+        <SpecDialog spec={editing === 'new' ? null : editing} copyFrom={specs[0]} readOnly={editing !== 'new' && !canEdit}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); load(); onMessage({ ok: true, text: 'Specification saved.' }); }} />
+      )}
+    </Card>
+  );
+}
+
+function SpecDialog({ spec, copyFrom, readOnly, onClose, onSaved }: {
+  spec: VgifSpec | null; copyFrom?: VgifSpec; readOnly: boolean; onClose: () => void; onSaved: () => void;
+}) {
+  const base = spec ?? copyFrom;
+  const [name, setName] = useState(spec?.name ?? '');
+  const [from, setFrom] = useState(spec ? spec.effectiveFrom.slice(0, 10) : dayjs().format('YYYY-MM-DD'));
+  const [notes, setNotes] = useState(spec?.notes ?? '');
+  const [rows, setRows] = useState(() => AG12_FIELDS.map((f) => {
+    const it = base?.items.find((i) => i.field === f.key);
+    const t = (v?: number | null) => (v == null ? '' : String(v));
+    return { field: f.key, label: f.label, unit: f.unit, target: t(it?.target), min: t(it?.min), max: t(it?.max) };
+  }));
+  const [error, setError] = useState<string | null>(null);
+  const setCell = (i: number, k: 'target' | 'min' | 'max', v: string) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const compSum = rows.filter((r) => r.unit === 'mol%').reduce((a, r) => a + (Number(r.target) || 0), 0);
+
+  const save = async () => {
+    const num = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
+    const items = rows.map((r) => ({ field: r.field, target: num(r.target), min: num(r.min), max: num(r.max) }));
+    if (items.some((i) => [i.target, i.min, i.max].some((x) => x != null && Number.isNaN(x)))) { setError('Some values are not numbers.'); return; }
+    if (!name.trim() || !from) { setError('Fill in the name and the date it applies from.'); return; }
+    const body = { name: name.trim(), effectiveFrom: from, notes: notes.trim() || null, items };
+    try { if (spec) await vgifAnalysisApi.updateSpec(spec.id, body); else await vgifAnalysisApi.addSpec(body); onSaved(); }
+    catch (e) { setError(apiError(e, 'Could not save the specification.')); }
+  };
+
+  return (
+    <Dialog open onClose={onClose} maxWidth="md" fullWidth>
+      <DialogTitle>{spec ? spec.name : 'Add specification'}</DialogTitle>
+      <DialogContent dividers>
+        <Grid container spacing={2} sx={{ mb: 2 }}>
+          <Grid size={{ xs: 12, sm: 7 }}><TextField size="small" fullWidth label="Name" value={name} disabled={readOnly} onChange={(e) => setName(e.target.value)} /></Grid>
+          <Grid size={{ xs: 12, sm: 5 }}>
+            <TextField size="small" fullWidth type="date" label="Applies from" value={from} disabled={readOnly} onChange={(e) => setFrom(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+          </Grid>
+          <Grid size={12}><TextField size="small" fullWidth label="Notes (optional)" value={notes} disabled={readOnly} onChange={(e) => setNotes(e.target.value)} /></Grid>
+        </Grid>
+        {!spec && copyFrom && <Alert severity="info" sx={{ mb: 2 }}>Values are copied from {copyFrom.name}. Change what is different.</Alert>}
+        <Box sx={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr 1fr 1fr', gap: 1, alignItems: 'center' }}>
+          <Typography variant="caption" color="text.secondary">Value</Typography>
+          <Typography variant="caption" color="text.secondary">Target</Typography>
+          <Typography variant="caption" color="text.secondary">Minimum (optional)</Typography>
+          <Typography variant="caption" color="text.secondary">Maximum (optional)</Typography>
+          {rows.map((r, i) => [
+            <Typography key={r.field + 'l'} variant="body2">{r.label}{r.unit ? ` (${r.unit})` : ''}</Typography>,
+            ...(['target', 'min', 'max'] as const).map((k) => (
+              <TextField key={r.field + k} size="small" value={r[k]} disabled={readOnly} onChange={(e) => setCell(i, k, e.target.value)}
+                slotProps={{ htmlInput: { inputMode: 'decimal', style: { padding: '4px 8px' } } }} />
+            )),
+          ])}
+        </Box>
+        <Typography variant="caption" color={Math.abs(compSum - 100) > 0.05 && compSum > 0 ? 'warning.main' : 'text.secondary'} sx={{ display: 'block', mt: 1.5 }}>
+          Composition targets add up to {fmt(compSum, 3)}%.
+        </Typography>
+        {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>{readOnly ? 'Close' : 'Cancel'}</Button>
+        {!readOnly && <Button variant="contained" onClick={save}>Save</Button>}
+      </DialogActions>
+    </Dialog>
   );
 }
