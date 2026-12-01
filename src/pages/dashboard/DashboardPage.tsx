@@ -1,366 +1,138 @@
-import {
-  Box, Grid, Card, CardContent, Typography,
-  Table, TableBody, TableCell, TableContainer,
-  TableHead, TableRow, Chip, Divider,
-  Alert, IconButton, Tooltip, Skeleton,
-  Avatar,
-} from '@mui/material';
-import {
-  Factory, ElectricBolt, WaterDrop, /*WbSunny,
-  Air,*/ AccountTree, Refresh, FiberManualRecord,
-} from '@mui/icons-material';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMsal } from '@azure/msal-react';
-import PageHeader from '../../components/shared/PageHeader';
-import { dashboardApi, type DashboardStats, type RecentActivityItem } from '../../api/dashboardApi';
+import {
+  Alert, Box, Button, Drawer, IconButton, LinearProgress, List, ListItemButton, ListItemText, Paper, Snackbar, Stack, Typography,
+} from '@mui/material';
+import { Add, Close, DashboardCustomize, NightsStay, RestartAlt, ViewQuilt, WbSunny, WbTwilight } from '@mui/icons-material';
+import DashboardGrid from '../../components/dashboard/DashboardGrid';
+import { CARDS, appendCard, cardDef, type CardContext } from '../../components/dashboard/catalogue';
+import { useUser } from '../../context/UserContext';
+import { dashboardLayoutApi, parseLayout, type DashboardLayout, type MyDashboardLayout } from '../../api/dashboardApi';
 
-// ─── Stat card config ──────────────────────────────────────────────────────────
-const buildStatCards = (stats: DashboardStats | null) => [
-  {
-    label: 'Total Plants',
-    value: stats?.totalPlants ?? null,
-    icon: <Factory />,
-    iconColor: '#0A3D62',
-    iconBg: '#E3EEF8',
-    sub: 'All registered plants',
-  },
-  {
-    label: 'Thermal Plants',
-    value: stats?.thermalPlants ?? null,
-    icon: <ElectricBolt />,
-    iconColor: '#C62828',
-    iconBg: '#FEECEC',
-    sub: 'Simple & Combined Cycle',
-  },
-  {
-    label: 'Hydro Plants',
-    value: stats?.hydroPlants ?? null,
-    icon: <WaterDrop />,
-    iconColor: '#1565C0',
-    iconBg: '#E3EEF8',
-    sub: 'Hydroelectric generation',
-  },
-  /*{
-    label: 'Solar Plants',
-    value: stats?.solarPlants ?? null,
-    icon: <WbSunny />,
-    iconColor: '#E65100',
-    iconBg: '#FFF3E0',
-    sub: 'Photovoltaic systems',
-  },
-  {
-    label: 'Wind Plants',
-    value: stats?.windPlants ?? null,
-    icon: <Air />,
-    iconColor: '#2E7D32',
-    iconBg: '#E8F5E9',
-    sub: 'Wind generation units',
-  },*/
-  {
-    label: 'Total Units',
-    value: stats?.totalUnits ?? null,
-    icon: <AccountTree />,
-    iconColor: '#6A1B9A',
-    iconBg: '#F3E5F5',
-    sub: 'Generating units across all plants',
-  },
-];
-
-// ─── Action chip colour map ────────────────────────────────────────────────────
-const ACTION_COLORS: Record<string, 'success' | 'warning' | 'error' | 'default'> = {
-  Created: 'success',
-  Updated: 'warning',
-  Deleted: 'error',
-};
-
-// ─── Entity avatar colour map ──────────────────────────────────────────────────
-const ENTITY_COLORS: Record<string, string> = {
-  'Power Plant': '#0A3D62',
-  'Plant Unit': '#1565C0',
-  'Plant Classification': '#6A1B9A',
-  'Generation Type': '#2E7D32',
-  'Unit System': '#E65100',
-  'Unit Sub-System': '#C62828',
-  'Unit Equipment': '#F0A500',
-  'Balance of Plant': '#00838F',
-  'BOP System': '#558B2F',
-  'BOP Sub-System': '#4527A0',
-  'BOP Equipment': '#AD1457',
-};
-
-const entityInitial = (entity: string) =>
-  entity.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-
-// ─── Stat Card ─────────────────────────────────────────────────────────────────
-interface StatCardProps {
-  label: string;
-  value: number | null;
-  icon: React.ReactNode;
-  iconColor: string;
-  iconBg: string;
-  sub: string;
-  loading: boolean;
-}
-
-function StatCard({ label, value, icon, iconColor, iconBg, sub, loading }: StatCardProps) {
-  return (
-    <Card sx={{ height: '100%' }}>
-      <CardContent sx={{ p: 2.5 }}>
-        <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', mb: 2 }}>
-          <Box
-            sx={{
-              width: 44, height: 44, borderRadius: 2,
-              backgroundColor: iconBg,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <Box sx={{ color: iconColor, '& svg': { fontSize: '1.35rem' } }}>{icon}</Box>
-          </Box>
-          {!loading && value !== null && (
-            <FiberManualRecord sx={{ fontSize: '0.6rem', color: 'success.main', mt: 0.5 }} />
-          )}
-        </Box>
-
-        {loading ? (
-          <>
-            <Skeleton variant="text" width={60} height={40} />
-            <Skeleton variant="text" width={100} height={20} />
-          </>
-        ) : (
-          <>
-            <Typography variant="h4" color="text.primary" sx={{ fontWeight: 700 , lineHeight : 1, }}  >
-              {value ?? '–'}
-            </Typography>
-            <Typography variant="body2" sx={{ fontWeight: 600, mt: 0.5, mb: 0.3 }} color="text.primary">
-              {label}
-            </Typography>
-            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-              {sub}
-            </Typography>
-          </>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-// ─── Main Dashboard Page ───────────────────────────────────────────────────────
 export default function DashboardPage() {
+  const nav = useNavigate();
   const { accounts } = useMsal();
-  const user = accounts[0];
+  const { hasPermission, isAdmin, isPlantUser, userPlantClassifications, userPlantCodes } = useUser();
+  const [mine, setMine] = useState<MyDashboardLayout | null>(null);
+  const [layout, setLayout] = useState<DashboardLayout>({ version: 1, cards: [] });
+  const [saved, setSaved] = useState<DashboardLayout>({ version: 1, cards: [] });
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
-  const hour = new Date().getHours();
-  const greeting =
-    hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const todayLabel = new Date().toLocaleDateString('en-GB', {
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
-  });
+  const ctx: CardContext = useMemo(() => ({ has: hasPermission, isAdmin, isPlantUser, classifications: userPlantClassifications }),
+    [hasPermission, isAdmin, isPlantUser, userPlantClassifications]);
+  const allowed = (id: string) => !!cardDef(id)?.visible(ctx);
 
-  const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [statsLoading, setStatsLoading] = useState(true);
-  const [statsError, setStatsError] = useState<string | null>(null);
+  const load = () => dashboardLayoutApi.mine().then((r) => {
+    setMine(r.data);
+    const l = parseLayout(r.data.layoutJson);
+    setLayout(l); setSaved(l);
+  }).catch(() => setError('Could not load your dashboard.'));
+  useEffect(() => { load(); }, []);
 
-  const [activity, setActivity] = useState<RecentActivityItem[]>([]);
-  const [activityLoading, setActivityLoading] = useState(true);
-  const [activityError, setActivityError] = useState<string | null>(null);
+  // Only the cards this person may see; cards they can't see stay in the saved layout untouched.
+  const visible: DashboardLayout = { ...layout, cards: layout.cards.filter((c) => allowed(c.id)) };
+  const hidden = saved.cards.filter((c) => !allowed(c.id));
 
-  const fetchStats = useCallback(async () => {
-    setStatsLoading(true);
-    setStatsError(null);
+  const persist = async (next: DashboardLayout, message?: string) => {
     try {
-      const res = await dashboardApi.getStats();
-      setStats(res.data);
-    } catch {
-      setStatsError('Could not load summary statistics.');
-    } finally {
-      setStatsLoading(false);
-    }
-  }, []);
-
-  const fetchActivity = useCallback(async () => {
-    setActivityLoading(true);
-    setActivityError(null);
-    try {
-      const res = await dashboardApi.getRecentActivity(20);
-      setActivity(res.data);
-    } catch {
-      setActivityError('Could not load recent activity.');
-    } finally {
-      setActivityLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchStats();
-    fetchActivity();
-  }, [fetchStats, fetchActivity]);
-
-  const handleRefresh = () => {
-    fetchStats();
-    fetchActivity();
+      await dashboardLayoutApi.saveMine({ ...next, cards: [...next.cards.filter((c) => allowed(c.id)), ...hidden.filter((h) => !next.cards.some((c) => c.id === h.id))] });
+      setSaved(next); setMine((m) => (m ? { ...m, source: 'user' } : m));
+      if (message) setToast(message);
+    } catch { setError('Could not save your dashboard.'); }
   };
 
-  const statCards = buildStatCards(stats);
+  const onSettings = (id: string, settings: Record<string, unknown>) => {
+    const next = { ...layout, cards: layout.cards.map((c) => (c.id === id ? { ...c, settings } : c)) };
+    setLayout(next);
+    if (!editing) persist(next);
+  };
+
+  const reset = async () => {
+    try { await dashboardLayoutApi.resetMine(); setEditing(false); await load(); setToast('Dashboard reset.'); }
+    catch { setError('Could not reset your dashboard.'); }
+  };
+
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const TimeIcon = hour < 12 ? WbSunny : hour < 17 ? WbTwilight : NightsStay;
+  const timeColor = hour < 12 ? '#f9a825' : hour < 17 ? '#ef6c00' : '#3949ab';
+  const plantsText = !isPlantUser || isAdmin ? 'All plants' : userPlantCodes.length ? userPlantCodes.join(' · ') : 'No plants assigned';
+  const todayLabel = new Date().toLocaleDateString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  const sourceText = mine?.source === 'user' ? 'Your own layout'
+    : mine?.source === 'role' ? `The ${mine.roleName} layout` : 'The standard layout';
+  const addable = CARDS.filter((d) => d.visible(ctx) && !layout.cards.some((c) => c.id === d.id));
 
   return (
     <Box>
-      <PageHeader
-        title={`${greeting}, ${user?.name?.split(' ')[0] ?? 'Operator'}`}
-        subtitle={todayLabel}
-      />
-
-      {/* ── Stat Cards ─────────────────────────────────────────────────────── */}
-      {statsError && (
-        <Alert severity="error" onClose={() => setStatsError(null)} sx={{ mb: 2 }}>
-          {statsError}
+      <Paper variant="outlined" sx={{
+        mb: 2, p: { xs: 2, md: 2.5 }, borderRadius: 3, borderColor: '#E3E8F0',
+        background: 'linear-gradient(115deg, #E8F1FC 0%, #F1EEFB 50%, #FFF3E3 100%)',
+        display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { md: 'center' }, gap: 2,
+      }}>
+        <Box sx={{ width: 52, height: 52, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: '#fff', boxShadow: '0 2px 8px rgba(16,24,40,0.08)', flexShrink: 0 }}>
+          <TimeIcon sx={{ color: timeColor, fontSize: 28 }} />
+        </Box>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography variant="h5" sx={{ fontWeight: 800, color: '#1B3A5C', lineHeight: 1.2 }}>
+            {greeting}, {accounts[0]?.name?.split(' ')[0] ?? 'there'}
+          </Typography>
+          <Typography variant="body2" sx={{ color: '#4A5B70', mt: 0.25 }}>{todayLabel}</Typography>
+          <Typography variant="caption" sx={{ color: '#6B7A8F' }}>{plantsText}{mine ? ` · ${sourceText}` : ''}</Typography>
+        </Box>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
+          {!editing && mine?.canManage && <Button size="small" startIcon={<ViewQuilt />} onClick={() => nav('/admin/dashboard-layouts')}>Role layouts</Button>}
+          {!editing && <Button size="small" variant="contained" disableElevation startIcon={<DashboardCustomize />} onClick={() => setEditing(true)}>Customise</Button>}
+          {editing && (
+            <>
+              <Button size="small" startIcon={<Add />} onClick={() => setAdding(true)}>Add cards</Button>
+              {mine?.source === 'user' && <Button size="small" startIcon={<RestartAlt />} onClick={reset}>Reset</Button>}
+              <Button size="small" onClick={() => { setLayout(saved); setEditing(false); }}>Cancel</Button>
+              <Button size="small" variant="contained" disableElevation onClick={async () => { await persist(layout, 'Dashboard saved.'); setEditing(false); }}>Save</Button>
+            </>
+          )}
+        </Stack>
+      </Paper>
+      {!mine && !error && <LinearProgress sx={{ mb: 2 }} />}
+      {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>{error}</Alert>}
+      {editing && (
+        <Alert severity="info" variant="outlined" sx={{ mb: 2 }}>
+          Drag cards by their title, resize from the bottom-right corner, and remove with ×. {sourceText} is what you started from; saving makes it your own.
         </Alert>
       )}
+      {mine && visible.cards.length === 0 && !editing && (
+        <Box sx={{ textAlign: 'center', py: 8 }}>
+          <Typography color="text.secondary" sx={{ mb: 2 }}>Your dashboard is empty.</Typography>
+          <Button variant="outlined" startIcon={<Add />} onClick={() => { setEditing(true); setAdding(true); }}>Add cards</Button>
+        </Box>
+      )}
 
-      <Grid container spacing={2.5} sx={{ mb: 3.5 }}>
-        {statCards.map((card) => (
-          /*<Grid size={{ xs: 12, sm: 6, md: 4, lg: 2 }}*/ 
-          <Grid size={{ xs: 12, sm: 6, lg: 3 }} key={card.label}>
-            <StatCard {...card} loading={statsLoading} />
-          </Grid>
-        ))}
-      </Grid>
+      <Box sx={{ bgcolor: '#F4F6FA', borderRadius: 3, p: { xs: 1, md: 1.5 }, border: editing ? '1px dashed #B8C4D6' : '1px solid #EEF1F6' }}>
+        <DashboardGrid layout={visible} editing={editing} onSettings={onSettings}
+          onChange={(next) => setLayout({ ...next, cards: [...next.cards, ...layout.cards.filter((c) => !allowed(c.id))] })} />
+      </Box>
 
-      {/* ── Recent Activity ─────────────────────────────────────────────────── */}
-      <Card>
-        <CardContent sx={{ p: 0 }}>
-          {/* Card Header */}
-          <Box
-            sx={{
-              px: 2.5, py: 2,
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            }}
-          >
-            <Box>
-              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                Recent Activity
-              </Typography>
-              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                Latest master data changes across all modules
-              </Typography>
-            </Box>
-            <Tooltip title="Refresh">
-              <IconButton size="small" onClick={handleRefresh}>
-                <Refresh fontSize="small" />
-              </IconButton>
-            </Tooltip>
-          </Box>
-
-          <Divider />
-
-          {activityError && (
-            <Alert severity="error" onClose={() => setActivityError(null)} sx={{ m: 2 }}>
-              {activityError}
-            </Alert>
-          )}
-
-          <TableContainer>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableCell>Entity</TableCell>
-                  <TableCell>Name / Reference</TableCell>
-                  <TableCell>Action</TableCell>
-                  <TableCell>Performed By</TableCell>
-                  <TableCell>Date & Time</TableCell>
-                </TableRow>
-              </TableHead>
-
-              <TableBody>
-                {activityLoading ? (
-                  Array.from({ length: 8 }).map((_, i) => (
-                    <TableRow key={i}>
-                      {Array.from({ length: 5 }).map((__, j) => (
-                        <TableCell key={j}>
-                          <Skeleton variant="text" height={20} />
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))
-                ) : activity.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={5} align="center" sx={{ py: 8 }}>
-                      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
-                        <AccountTree sx={{ fontSize: '2.5rem', color: 'text.disabled' }} />
-                        <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 500 }}>
-                          No recent activity
-                        </Typography>
-                        <Typography variant="caption" sx={{ color: 'text.disabled' }}>
-                          Activity will appear here as data is entered into the system
-                        </Typography>
-                      </Box>
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  activity.map((item) => (
-                    <TableRow key={item.id} data-record-id={item.id}>
-                      {/* Entity */}
-                      <TableCell>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2 }}>
-                          <Avatar
-                            sx={{
-                              width: 30, height: 30,
-                              fontSize: '0.65rem',
-                              fontWeight: 700,
-                              backgroundColor: ENTITY_COLORS[item.entity] ?? '#546E7A',
-                            }}
-                          >
-                            {entityInitial(item.entity)}
-                          </Avatar>
-                          <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                            {item.entity}
-                          </Typography>
-                        </Box>
-                      </TableCell>
-
-                      {/* Name */}
-                      <TableCell>
-                        <Typography variant="body2">{item.entityName}</Typography>
-                      </TableCell>
-
-                      {/* Action */}
-                      <TableCell>
-                        <Chip
-                          label={item.action}
-                          size="small"
-                          color={ACTION_COLORS[item.action] ?? 'default'}
-                          sx={{ fontWeight: 600, fontSize: '0.72rem' }}
-                        />
-                      </TableCell>
-
-                      {/* Performed By */}
-                      <TableCell>
-                        <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                          {item.performedBy}
-                        </Typography>
-                      </TableCell>
-
-                      {/* Date & Time */}
-                      <TableCell>
-                        <Typography variant="body2">
-                          {new Date(item.performedAt).toLocaleDateString('en-GB', {
-                            day: '2-digit', month: 'short', year: 'numeric',
-                          })}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {new Date(item.performedAt).toLocaleTimeString('en-GB', {
-                            hour: '2-digit', minute: '2-digit',
-                          })}
-                        </Typography>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </CardContent>
-      </Card>
+      <Drawer anchor="right" open={adding} onClose={() => setAdding(false)}>
+        <Box sx={{ width: 340, p: 2 }}>
+          <Stack direction="row" sx={{ alignItems: 'center', mb: 1 }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, flex: 1 }}>Add cards</Typography>
+            <IconButton size="small" onClick={() => setAdding(false)}><Close fontSize="small" /></IconButton>
+          </Stack>
+          {addable.length === 0 && <Typography variant="body2" color="text.secondary">Every card available to you is already on your dashboard.</Typography>}
+          <List dense>
+            {addable.map((d) => (
+              <ListItemButton key={d.id} onClick={() => setLayout((l) => appendCard(l, d.id))} sx={{ borderRadius: 1, mb: 0.5, border: 1, borderColor: 'divider' }}>
+                <ListItemText primary={d.title} secondary={d.description} slotProps={{ primary: { sx: { fontWeight: 600 } } }} />
+                <Add fontSize="small" color="action" />
+              </ListItemButton>
+            ))}
+          </List>
+        </Box>
+      </Drawer>
+      <Snackbar open={!!toast} autoHideDuration={2500} onClose={() => setToast(null)} message={toast} />
     </Box>
   );
 }
