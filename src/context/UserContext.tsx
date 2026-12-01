@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useIsAuthenticated } from '@azure/msal-react';
 import { meApi } from '../api/auth/meApi';
 import type { CurrentUserProfile } from '../types/userManagement';
@@ -40,6 +40,31 @@ export function UserProvider({ children }: { children: ReactNode }) {
       })
       .finally(() => setLoading(false));
   }, [isAuthenticated, tick]);
+
+  // Quiet background re-check, so permission and plant changes reach people without a page refresh.
+  // No loading state and errors are ignored, so open forms are never disturbed; the profile only
+  // changes (and the app re-renders) when something actually changed.
+  const lastCheck = useRef(Date.now());
+  const silentRefresh = useCallback(() => {
+    if (!isAuthenticated || Date.now() - lastCheck.current < 60_000) return;
+    lastCheck.current = Date.now();
+    meApi.getProfile()
+      .then((res) => setProfile((prev) => (JSON.stringify(prev) === JSON.stringify(res.data) ? prev : res.data)))
+      .catch(() => { /* try again next time */ });
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const onReturn = () => { if (document.visibilityState === 'visible') silentRefresh(); };
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('focus', onReturn);
+    const timer = window.setInterval(onReturn, 5 * 60_000);
+    return () => {
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('focus', onReturn);
+      window.clearInterval(timer);
+    };
+  }, [isAuthenticated, silentRefresh]);
 
   const hasPermission = (code: string) =>
     profile?.isAdmin || profile?.permissions.includes(code) || false;
