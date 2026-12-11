@@ -18,7 +18,7 @@ dayjs.extend(relativeTime);
 const TABLES: Record<string, { label: string; path?: string }> = {
   HourlyHydroReadings: { label: 'Hydro unit readings', path: '/hourly/hydro-units' },
   HourlyThermalReadings: { label: 'Thermal unit readings', path: '/hourly/thermal-units' },
-  HourlySystemConditions: { label: 'System conditions', path: '/hourly/system-conditions' },
+  HourlySystemConditions: { label: 'System generation', path: '/hourly/system-conditions' },
   HourlyExchangeGenerations: { label: 'Exchange generation', path: '/hourly/exchange-generation' },
   HourlyBusVoltages: { label: 'Bus voltages', path: '/hourly/bus-voltages' },
   HourlyBusVoltageReadings: { label: 'Bus voltages', path: '/hourly/bus-voltages' },

@@ -19,7 +19,7 @@ export const DASHBOARD_PAGES: { label: string; path: string; permission: string 
   { label: "Safety Document Types", path: '/master/safety-document-types', permission: 'master.view' },
   { label: "Unit Readings (Hydro)", path: '/hourly/hydro-units', permission: 'hourly.hydro_units.view' },
   { label: "Unit Readings (Thermal)", path: '/hourly/thermal-units', permission: 'hourly.thermal_units.view' },
-  { label: "System Conditions", path: '/hourly/system-conditions', permission: 'hourly.system_conditions.view' },
+  { label: "System Generation", path: '/hourly/system-conditions', permission: 'hourly.system_conditions.view' },
   { label: "Exchange Generation", path: '/hourly/exchange-generation', permission: 'hourly.exchange_generation.view' },
   { label: "Bus Voltages", path: '/hourly/bus-voltages', permission: 'hourly.bus_voltages.view' },
   { label: "Peak Period Readings", path: '/hourly/peak-period', permission: 'hourly.peak_period.view' },

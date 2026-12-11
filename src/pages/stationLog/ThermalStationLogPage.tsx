@@ -1,4 +1,6 @@
 import { useSearchDeepLink } from '../../hooks/useSearchDeepLink';
+import { isOvernightShift, useShiftSettings } from '../../utils/shiftConfig';
+import LogCountdownChip from '../../components/shared/LogCountdownChip';
 import {
   Box, Card, CardContent, CardHeader, TextField, Button, CircularProgress,
   Alert, Typography, MenuItem, FormControl, InputLabel, Select,
@@ -279,6 +281,7 @@ function CollapsibleCard({ title, accent, defaultCollapsed = true, children }: {
 
 export default function ThermalStationLogPage() {
   const { canCreate, canEdit, canDelete } = useSectionPermissions('station_logs.thermal');
+  useShiftSettings();
   const { isPlantUser, userPlantClassifications, profile } = useUser();
   const navigate = useNavigate();
   const isWrongPlantType = isPlantUser && userPlantClassifications.length > 0
@@ -841,7 +844,7 @@ export default function ThermalStationLogPage() {
       }
       else { const s = (logRes.reason as { response?: { status?: number } })?.response?.status; if (s !== 404) setLoadError('Failed to load station log.'); }
       const current = handoverRes.status === 'fulfilled' ? handoverRes.value.data : [];
-      const prev = prevHandoverRes.status === 'fulfilled' ? prevHandoverRes.value.data.filter((h) => h.shiftCode === 'B') : [];
+      const prev = prevHandoverRes.status === 'fulfilled' ? prevHandoverRes.value.data.filter((h) => isOvernightShift('thermal', h.shiftCode)) : [];
       setShiftHandovers([...current, ...prev]);
     } finally { setLoading(false); }
   };
@@ -1470,7 +1473,7 @@ export default function ThermalStationLogPage() {
     (log?.gasReadings ?? []).forEach((g) => items.push({ id: g.id, time: g.readingTime, type: 'gasreading', gasReading: g }));
     shiftHandovers.forEach((h) => {
       const isCurrentDay = h.logDate?.split('T')[0] === selectedDate;
-      const isPrevOvernight = !isCurrentDay && h.shiftCode === 'B';
+      const isPrevOvernight = !isCurrentDay && isOvernightShift('thermal', h.shiftCode);
       if (!isCurrentDay && !isPrevOvernight) return;
       if (isPrevOvernight) {
         if (h.officers.length > 0) items.push({ id: `${h.id}-overnight`, time: '00:00', type: 'handover', handoverType: 'incoming', handoverText: `On duty (overnight): ${h.officers.map((o) => o.officerName).join(', ')}.` });
@@ -1870,7 +1873,7 @@ export default function ThermalStationLogPage() {
     <Box>
       <PageHeader title="Thermal Station Log" subtitle="Daily operational log for thermal power stations"
         breadcrumbs={[{ label: 'Station Logs' }, { label: 'Thermal Station Log' }]}
-        extra={selectedPlant ? (<>{log && <Tooltip title="Download PDF"><span><IconButton disabled={pdfBusy} onClick={() => downloadPdf(log.id, selectedPlant, selectedDate)}><PictureAsPdf /></IconButton></span></Tooltip>}<Tooltip title="Station log history"><IconButton onClick={() => setHistoryOpen(true)}><History /></IconButton></Tooltip></>) : undefined} />
+        extra={selectedPlant ? (<><LogCountdownChip date={selectedDate} />{log && <Tooltip title="Download PDF"><span><IconButton disabled={pdfBusy} onClick={() => downloadPdf(log.id, selectedPlant, selectedDate)}><PictureAsPdf /></IconButton></span></Tooltip>}<Tooltip title="Station log history"><IconButton onClick={() => setHistoryOpen(true)}><History /></IconButton></Tooltip></>) : undefined} />
 
       {isWrongPlantType && (
         <Alert severity="warning" sx={{ mb: 3 }}

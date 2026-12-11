@@ -30,6 +30,14 @@ export const hydroStationLogApi = {
       rows: rows.map((r) => ({ equipmentCode: r.equipmentCode, equipmentName: r.equipmentName, status: r.status, remarks: r.remarks || null })),
     }),
 
+  /** Remarks used before for the plant's lines, newest first. */
+  lineRemarks: (plantCode: string, lineCode?: string) =>
+    axiosInstance.get<string[]>(`${BASE}/line-remarks`, { params: { plantCode, lineCode } }),
+
+  /** End-of-day figures from the daily readings (energy, headwater, tailwater, net head). */
+  dailyValues: (plantCode: string, date: string) =>
+    axiosInstance.get<{ energyKwh: number | null; headWater: number | null; tailWater: number | null; netHead: number | null }>(`${BASE}/daily-values`, { params: { plantCode, date } }),
+
   downloadPdf: (id: string) =>
     axiosInstance.get<Blob>(`${BASE}/${id}/pdf`, { responseType: 'blob' }),
 

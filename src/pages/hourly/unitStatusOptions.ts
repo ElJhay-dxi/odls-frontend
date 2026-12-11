@@ -8,7 +8,7 @@ export const THERMAL_UNIT_STATUSES = [
   'Shutting down',
   'Planned outage',
   'Forced outage',
-  'Under maintenance',
+  'Maintenance outage',
   'Awaiting fuel',
   'Grid constraint',
 ];
@@ -22,7 +22,7 @@ export const HYDRO_UNIT_STATUSES = [
   'Shutting down',
   'Planned outage',
   'Forced outage',
-  'Under maintenance',
+  'Maintenance outage',
   'Low water level',
   'Grid constraint',
 ];

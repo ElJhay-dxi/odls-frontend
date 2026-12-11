@@ -13,7 +13,7 @@ import PageHeader from '../../components/shared/PageHeader';
 import ConfirmDialog from '../../components/shared/ConfirmDialog';
 import { powerPlantApi } from '../../api/masterData/powerPlantApi';
 import { shiftLogApi, type ShiftOfficerOption } from '../../api/stationLog/shiftLogApi';
-import { getShiftOptions } from '../../utils/shiftConfig';
+import { getShiftOptions, useShiftSettings } from '../../utils/shiftConfig';
 import type { PowerPlant } from '../../types/masterData';
 import type { ShiftLog, CreateShiftLogForm, UpdateShiftLogForm } from '../../types/shiftLog';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
@@ -126,6 +126,7 @@ export default function ShiftLogPage() {
   const selectedPlant = plants.find((p) =>
     p.plantCode === (editTarget ? editTarget.plantCode : form.plantCode)
   );
+  useShiftSettings();
   const shiftOptions = getShiftOptions(selectedPlant?.classificationType);
 
   const activeOfficerIds = editTarget ? updateForm.officerIds : form.officerIds;
@@ -324,10 +325,7 @@ export default function ShiftLogPage() {
                         <MenuItem value="" disabled><em>Select shift…</em></MenuItem>
                         {shiftOptions.map((s) => (
                           <MenuItem key={s.code} value={s.code}>
-                            <Stack>
-                              <Typography variant="body2" sx={{ fontWeight: 600 }}>Shift {s.code}</Typography>
-                              <Typography variant="caption" color="text.secondary">{s.label}</Typography>
-                            </Stack>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{s.label}</Typography>
                           </MenuItem>
                         ))}
                       </Select>
@@ -484,7 +482,7 @@ export default function ShiftLogPage() {
                       {records.map((row) => (
                         <TableRow key={row.id} data-record-id={row.id} selected={editTarget?.id === row.id} hover>
                           <TableCell>
-                            <Chip label={`${row.shiftCode} — ${row.shiftLabel}`}
+                            <Chip label={row.shiftLabel}
                               size="small" variant="outlined"
                               sx={{ fontWeight: 600, fontSize: 10 }} />
                           </TableCell>

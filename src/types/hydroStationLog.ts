@@ -80,6 +80,9 @@ export interface HydroStationLog {
   stationService?: string;
   permitsInEffect?: string;
   applicationsForOutage?: string;
+  approvalsForOutage?: string;
+  /** Remark per line in service, as JSON: { LINECODE: remark }. */
+  linesInServiceNotes?: string;
   miscNotes?: string;
   energyGeneratedKwh?: number | null;
   shiftLeaderName?: string;
@@ -110,6 +113,8 @@ export interface CreateHydroStationLogForm {
   stationService: string;
   permitsInEffect: string;
   applicationsForOutage: string;
+  approvalsForOutage?: string;
+  linesInServiceNotes?: string;
   miscNotes: string;
   /** Start from an earlier log: the date to copy from and the section keys to copy. */
   carryOverFromDate?: string;
@@ -122,6 +127,8 @@ export interface UpdateHydroStationLogForm {
   stationService: string;
   permitsInEffect: string;
   applicationsForOutage: string;
+  approvalsForOutage?: string;
+  linesInServiceNotes?: string;
   miscNotes: string;
   energyGeneratedKwh: string | null;
   shiftLeaderName: string;

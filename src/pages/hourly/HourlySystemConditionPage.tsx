@@ -12,6 +12,8 @@ import ConfirmDialog from '../../components/shared/ConfirmDialog';
 import { hourlySystemConditionApi } from '../../api/hourly/hourlySystemConditionApi';
 import type { HourlySystemCondition, SystemConditionForm } from '../../types/hourlySystemCondition';
 import { useSectionPermissions } from '../../hooks/usePermission';
+import { useUser } from '../../context/UserContext';
+import { SYSTEM_GENERATION_PLANT } from '../../constants/plants';
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i + 1);
 
@@ -19,8 +21,8 @@ const HYDRO_COLOR = '#1565C0';
 const THERMAL_COLOR = '#B71C1C';
 const SOLAR_COLOR = '#F9A825';
 const LOAD_COLOR = '#6A1B9A';
-const CIE_COLOR = '#37474F';
 
+// Generation card. To add a station: add it here, to the form/types, and to the backend model, DTOs and totals.
 const STATIONS = [
   { key: 'a1Gs', label: 'A1GS', category: 'Hydro', color: HYDRO_COLOR, mvarEnabled: true },
   { key: 'z19Gs', label: 'Z19GS', category: 'Hydro', color: HYDRO_COLOR, mvarEnabled: true },
@@ -29,16 +31,22 @@ const STATIONS = [
   { key: 'tt32Tico', label: 'TT32–TICO', category: 'Thermal', color: THERMAL_COLOR, mvarEnabled: true },
   { key: 'tp47', label: 'TP47', category: 'Thermal', color: THERMAL_COLOR, mvarEnabled: true },
   { key: 'cenit', label: 'CENIT', category: 'Thermal', color: THERMAL_COLOR, mvarEnabled: true },
+  { key: 'ax95', label: 'AX95', category: 'Thermal', color: THERMAL_COLOR, mvarEnabled: true },
   { key: 'am84', label: 'AM84', category: 'Thermal', color: THERMAL_COLOR, mvarEnabled: true },
   { key: 'asgliSg51', label: 'ASORGLI (SG51)', category: 'Thermal', color: THERMAL_COLOR, mvarEnabled: true },
+  { key: 'kt67', label: 'KT67', category: 'Thermal', color: THERMAL_COLOR, mvarEnabled: true },
   { key: 'at91', label: 'AT91', category: 'Thermal', color: THERMAL_COLOR, mvarEnabled: true },
   { key: 'ka77', label: 'KA77', category: 'Thermal', color: THERMAL_COLOR, mvarEnabled: true },
   { key: 'cp76', label: 'CP76', category: 'Thermal', color: THERMAL_COLOR, mvarEnabled: true },
   { key: 'ak79', label: 'AK79', category: 'Thermal', color: THERMAL_COLOR, mvarEnabled: true },
   { key: 'buiSolar', label: 'BUI Solar', category: 'Solar', color: SOLAR_COLOR, mvarEnabled: true },
-  { key: 'valco', label: 'VALCO', category: 'Load', color: LOAD_COLOR, mvarEnabled: false },
-  { key: 'cie', label: 'CIE', category: 'CIE', color: CIE_COLOR, mvarEnabled: true },
 ];
+
+// Loads card (not part of Total System). Add further loads here in the same way.
+const LOADS = [
+  { key: 'valco', label: 'VALCO', category: 'Load', color: LOAD_COLOR, mvarEnabled: false },
+];
+type Station = (typeof STATIONS)[number];
 
 const emptyForm: SystemConditionForm = {
   logDate: new Date().toISOString().split('T')[0],
@@ -47,11 +55,11 @@ const emptyForm: SystemConditionForm = {
   a1GsMW: '', a1GsMVar: '', z19GsMW: '', z19GsMVar: '',
   bu54MW: '', bu54MVar: '', tt32TapcoMW: '', tt32TapcoMVar: '',
   tt32TicoMW: '', tt32TicoMVar: '', tp47MW: '', tp47MVar: '',
-  cenitMW: '', cenitMVar: '', am84MW: '', am84MVar: '',
-  asgliSg51MW: '', asgliSg51MVar: '', at91MW: '', at91MVar: '',
+  cenitMW: '', cenitMVar: '', ax95MW: '', ax95MVar: '', am84MW: '', am84MVar: '',
+  asgliSg51MW: '', asgliSg51MVar: '', kt67MW: '', kt67MVar: '', at91MW: '', at91MVar: '',
   ka77MW: '', ka77MVar: '', cp76MW: '', cp76MVar: '',
   ak79MW: '', ak79MVar: '', buiSolarMW: '', buiSolarMVar: '',
-  valcoMW: '', cieMW: '', cieMVar: '',
+  valcoMW: '',
 };
 
 const toNum = (v: string | number | undefined) =>
@@ -62,6 +70,8 @@ const sum = (...vals: unknown[]) =>
 
 export default function HourlySystemConditionPage() {
   const { canCreate, canEdit, canDelete } = useSectionPermissions('hourly.system_conditions');
+  const { isAdmin, isPlantUser, userPlantCodes } = useUser();
+  const plantAllowed = isAdmin || !isPlantUser || userPlantCodes.some((c) => c.toUpperCase() === SYSTEM_GENERATION_PLANT);
   const [form, setForm] = useState<SystemConditionForm>(emptyForm);
   const [updateForm, setUpdateForm] = useState<Partial<SystemConditionForm>>({});
   const [editTarget, setEditTarget] = useState<HourlySystemCondition | null>(null);
@@ -93,18 +103,16 @@ export default function HourlySystemConditionPage() {
   const liveSolarMVar = sum(activeForm.buiSolarMVar);
   const liveThermalMW = sum(
     activeForm.tt32TapcoMW, activeForm.tt32TicoMW, activeForm.tp47MW,
-    activeForm.cenitMW, activeForm.am84MW, activeForm.asgliSg51MW,
+    activeForm.cenitMW, activeForm.ax95MW, activeForm.am84MW, activeForm.asgliSg51MW, activeForm.kt67MW,
     activeForm.at91MW, activeForm.ka77MW, activeForm.cp76MW, activeForm.ak79MW
   );
   const liveThermalMVar = sum(
     activeForm.tt32TapcoMVar, activeForm.tt32TicoMVar, activeForm.tp47MVar,
-    activeForm.cenitMVar, activeForm.am84MVar, activeForm.asgliSg51MVar,
+    activeForm.cenitMVar, activeForm.ax95MVar, activeForm.am84MVar, activeForm.asgliSg51MVar, activeForm.kt67MVar,
     activeForm.at91MVar, activeForm.ka77MVar, activeForm.cp76MVar, activeForm.ak79MVar
   );
   const liveSystemMW   = liveHydroMW + liveSolarMW + liveThermalMW;
   const liveSystemMVar = liveHydroMVar + liveSolarMVar + liveThermalMVar;
-  const liveGrandMW    = liveSystemMW - (Number(activeForm.cieMW) || 0);
-  const liveGrandMVar  = liveSystemMVar - (Number(activeForm.cieMVar) || 0);
 
   const fetchRecords = useCallback(async () => {
     setLoadingRecords(true);
@@ -119,7 +127,7 @@ export default function HourlySystemConditionPage() {
     }
   }, [filterDate]);
 
-  useEffect(() => { fetchRecords(); }, [fetchRecords]);
+  useEffect(() => { if (plantAllowed) fetchRecords(); }, [fetchRecords, plantAllowed]);
 
   const openEdit = (row: HourlySystemCondition) => {
     setEditTarget(row);
@@ -133,15 +141,16 @@ export default function HourlySystemConditionPage() {
       tt32TicoMW: row.tt32TicoMW ?? '', tt32TicoMVar: row.tt32TicoMVar ?? '',
       tp47MW: row.tp47MW ?? '', tp47MVar: row.tp47MVar ?? '',
       cenitMW: row.cenitMW ?? '', cenitMVar: row.cenitMVar ?? '',
+      ax95MW: row.ax95MW ?? '', ax95MVar: row.ax95MVar ?? '',
       am84MW: row.am84MW ?? '', am84MVar: row.am84MVar ?? '',
       asgliSg51MW: row.asgliSg51MW ?? '', asgliSg51MVar: row.asgliSg51MVar ?? '',
+      kt67MW: row.kt67MW ?? '', kt67MVar: row.kt67MVar ?? '',
       at91MW: row.at91MW ?? '', at91MVar: row.at91MVar ?? '',
       ka77MW: row.ka77MW ?? '', ka77MVar: row.ka77MVar ?? '',
       cp76MW: row.cp76MW ?? '', cp76MVar: row.cp76MVar ?? '',
       ak79MW: row.ak79MW ?? '', ak79MVar: row.ak79MVar ?? '',
       buiSolarMW: row.buiSolarMW ?? '', buiSolarMVar: row.buiSolarMVar ?? '',
       valcoMW: row.valcoMW ?? '',
-      cieMW: row.cieMW ?? '', cieMVar: row.cieMVar ?? '',
     });
   };
 
@@ -156,15 +165,16 @@ export default function HourlySystemConditionPage() {
     tt32TicoMW: toNum(f.tt32TicoMW as string), tt32TicoMVar: toNum(f.tt32TicoMVar as string),
     tp47MW: toNum(f.tp47MW as string), tp47MVar: toNum(f.tp47MVar as string),
     cenitMW: toNum(f.cenitMW as string), cenitMVar: toNum(f.cenitMVar as string),
+    ax95MW: toNum(f.ax95MW as string), ax95MVar: toNum(f.ax95MVar as string),
     am84MW: toNum(f.am84MW as string), am84MVar: toNum(f.am84MVar as string),
     asgliSg51MW: toNum(f.asgliSg51MW as string), asgliSg51MVar: toNum(f.asgliSg51MVar as string),
+    kt67MW: toNum(f.kt67MW as string), kt67MVar: toNum(f.kt67MVar as string),
     at91MW: toNum(f.at91MW as string), at91MVar: toNum(f.at91MVar as string),
     ka77MW: toNum(f.ka77MW as string), ka77MVar: toNum(f.ka77MVar as string),
     cp76MW: toNum(f.cp76MW as string), cp76MVar: toNum(f.cp76MVar as string),
     ak79MW: toNum(f.ak79MW as string), ak79MVar: toNum(f.ak79MVar as string),
     buiSolarMW: toNum(f.buiSolarMW as string), buiSolarMVar: toNum(f.buiSolarMVar as string),
     valcoMW: toNum(f.valcoMW as string),
-    cieMW: toNum(f.cieMW as string), cieMVar: toNum(f.cieMVar as string),
   });
 
   const handleSave = async () => {
@@ -206,6 +216,59 @@ export default function HourlySystemConditionPage() {
 
   const isFormValid = editTarget ? true : form.logDate && form.logHour;
 
+  const stationTable = (rows: Station[]) => (
+    <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2 }}>
+      <Table size="small">
+        <TableHead>
+          <TableRow sx={{ backgroundColor: 'action.hover' }}>
+            <TableCell sx={{ fontWeight: 700, width: '40%' }}>Station</TableCell>
+            <TableCell sx={{ fontWeight: 700, width: '30%' }}>MW</TableCell>
+            <TableCell sx={{ fontWeight: 700, width: '30%' }}>MVar</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {rows.map((s, idx) => {
+            const mwKey = `${s.key}MW`;
+            const mvarKey = `${s.key}MVar`;
+            const isDivider = idx > 0 && rows[idx - 1].category !== s.category;
+            return (
+              <TableRow key={s.key} sx={{ borderTop: isDivider ? '2px solid' : undefined, borderColor: 'divider' }}>
+                <TableCell>
+                  <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
+                    <Box sx={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: s.color, flexShrink: 0 }} />
+                    <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.8rem' }}>{s.label}</Typography>
+                    <Chip label={s.category} size="small"
+                      sx={{ height: 16, fontSize: 10, backgroundColor: `${s.color}20`, color: s.color, fontWeight: 600 }} />
+                  </Stack>
+                </TableCell>
+                <TableCell>
+                  <TextField type="number" size="small" fullWidth
+                    value={fv(mwKey)}
+                    onChange={(e) => setField(mwKey, e.target.value)}
+                    slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>MW</Typography> } }}
+                    sx={{ '& .MuiInputBase-input': { fontSize: '0.8rem', py: 0.5 } }}
+                  />
+                </TableCell>
+                <TableCell>
+                  {s.mvarEnabled ? (
+                    <TextField type="number" size="small" fullWidth
+                      value={fv(mvarKey)}
+                      onChange={(e) => setField(mvarKey, e.target.value)}
+                      slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>MVar</Typography> } }}
+                      sx={{ '& .MuiInputBase-input': { fontSize: '0.8rem', py: 0.5 } }}
+                    />
+                  ) : (
+                    <Typography variant="caption" color="text.disabled">MW only</Typography>
+                  )}
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
+
   const TotalRow = ({ label, mw, mvar, bold = false, color = 'text.primary' }: {
     label: string; mw: number; mvar: number; bold?: boolean; color?: string;
   }) => (
@@ -219,10 +282,14 @@ export default function HourlySystemConditionPage() {
   return (
     <Box>
       <PageHeader
-        title="Hourly System Conditions"
-        subtitle="Grid-wide hourly MW and MVar readings entered by AGS"
-        breadcrumbs={[{ label: 'Hourly Readings' }, { label: 'System Conditions' }]}
+        title="System Generation"
+        subtitle={`Grid-wide hourly MW and MVar readings, recorded by ${SYSTEM_GENERATION_PLANT}`}
+        breadcrumbs={[{ label: 'Hourly Readings' }, { label: 'System Generation' }]}
       />
+      {!plantAllowed && (
+        <Alert severity="info" sx={{ mb: 2 }}>System Generation is kept by {SYSTEM_GENERATION_PLANT}. Your plant assignment doesn't include it.</Alert>
+      )}
+      {plantAllowed && (<>
 
       <Grid container spacing={3}>
         <Grid size={{ xs: 12, lg: 7 }}>
@@ -283,56 +350,13 @@ export default function HourlySystemConditionPage() {
                 </Grid>
               </Paper>
 
-              <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2 }}>
-                <Table size="small">
-                  <TableHead>
-                    <TableRow sx={{ backgroundColor: 'action.hover' }}>
-                      <TableCell sx={{ fontWeight: 700, width: '40%' }}>Station</TableCell>
-                      <TableCell sx={{ fontWeight: 700, width: '30%' }}>MW</TableCell>
-                      <TableCell sx={{ fontWeight: 700, width: '30%' }}>MVar</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {STATIONS.map((s, idx) => {
-                      const mwKey = `${s.key}MW`;
-                      const mvarKey = `${s.key}MVar`;
-                      const isDivider = idx > 0 && STATIONS[idx - 1].category !== s.category;
-                      return (
-                        <TableRow key={s.key} sx={{ borderTop: isDivider ? '2px solid' : undefined, borderColor: 'divider' }}>
-                          <TableCell>
-                            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
-                              <Box sx={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: s.color, flexShrink: 0 }} />
-                              <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.8rem' }}>{s.label}</Typography>
-                              <Chip label={s.category} size="small"
-                                sx={{ height: 16, fontSize: 10, backgroundColor: `${s.color}20`, color: s.color, fontWeight: 600 }} />
-                            </Stack>
-                          </TableCell>
-                          <TableCell>
-                            <TextField type="number" size="small" fullWidth
-                              value={fv(mwKey)}
-                              onChange={(e) => setField(mwKey, e.target.value)}
-                              slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>MW</Typography> } }}
-                              sx={{ '& .MuiInputBase-input': { fontSize: '0.8rem', py: 0.5 } }}
-                            />
-                          </TableCell>
-                          <TableCell>
-                            {s.mvarEnabled ? (
-                              <TextField type="number" size="small" fullWidth
-                                value={fv(mvarKey)}
-                                onChange={(e) => setField(mvarKey, e.target.value)}
-                                slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>MVar</Typography> } }}
-                                sx={{ '& .MuiInputBase-input': { fontSize: '0.8rem', py: 0.5 } }}
-                              />
-                            ) : (
-                              <Typography variant="caption" color="text.disabled">MW only</Typography>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </TableContainer>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>Generation</Typography>
+              {stationTable(STATIONS)}
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, mt: 2.5, mb: 1 }}>Loads</Typography>
+              {stationTable(LOADS)}
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+                Loads are recorded for reference and are not part of Total System.
+              </Typography>
 
               <Stack direction="row" sx={{ mt: 2.5, alignItems: 'center' }} spacing={1.5}>
                 {editTarget && <Button variant="outlined" onClick={cancelEdit} disabled={saving}>Cancel</Button>}
@@ -368,8 +392,7 @@ export default function HourlySystemConditionPage() {
                     <TotalRow label="Total Solar" mw={liveSolarMW} mvar={liveSolarMVar} color={SOLAR_COLOR} />
                     <TotalRow label="Total Thermal" mw={liveThermalMW} mvar={liveThermalMVar} color={THERMAL_COLOR} />
                     <TotalRow label="Total System" mw={liveSystemMW} mvar={liveSystemMVar} bold />
-                    <TotalRow label="CIE" mw={Number(activeForm.cieMW) || 0} mvar={Number(activeForm.cieMVar) || 0} color={CIE_COLOR} />
-                    <TotalRow label="Grand Total (System − CIE)" mw={liveGrandMW} mvar={liveGrandMVar} bold color="primary.main" />
+                    <TotalRow label="VALCO (load)" mw={Number(activeForm.valcoMW) || 0} mvar={0} color={LOAD_COLOR} />
                   </TableBody>
                 </Table>
               </TableContainer>
@@ -414,7 +437,6 @@ export default function HourlySystemConditionPage() {
                         <TableCell>Hour</TableCell>
                         <TableCell>Freq (Hz)</TableCell>
                         <TableCell>System MW</TableCell>
-                        <TableCell>Grand Total</TableCell>
                         <TableCell align="right">Actions</TableCell>
                       </TableRow>
                     </TableHead>
@@ -430,11 +452,6 @@ export default function HourlySystemConditionPage() {
                           <TableCell>
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>
                               {row.totalSystemMW?.toFixed(1) ?? '—'}
-                            </Typography>
-                          </TableCell>
-                          <TableCell>
-                            <Typography variant="body2" color="primary.main" sx={{ fontWeight: 700 }}>
-                              {row.grandTotalMW?.toFixed(1) ?? '—'}
                             </Typography>
                           </TableCell>
                           <TableCell align="right">
@@ -463,6 +480,8 @@ export default function HourlySystemConditionPage() {
           </Card>
         </Grid>
       </Grid>
+
+      </>)}
 
       <ConfirmDialog
         open={!!deleteTarget}

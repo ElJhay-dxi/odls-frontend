@@ -14,6 +14,7 @@ import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useUser } from '../../context/UserContext';
 import { bopTerm } from '../../utils/terminology';
+import { SYSTEM_GENERATION_PLANT } from '../../constants/plants';
 
 export const DRAWER_WIDTH = 260;
 
@@ -22,6 +23,8 @@ interface NavItem {
   icon: React.ReactNode;
   path?: string;
   permission?: string;
+  /** Only for people assigned to one of these plants (admins and unrestricted users always see it). */
+  plants?: string[];
   children?: NavItem[];
 }
 
@@ -61,7 +64,7 @@ const getNavItems = (bopLabel: string): NavItem[] => [
     children: [
       { label: 'Unit Readings (Hydro)', icon: <WaterDrop />, path: '/hourly/hydro-units', permission: 'hourly.hydro_units.view' },
       { label: 'Unit Readings (Thermal)', icon: <ElectricBolt />, path: '/hourly/thermal-units', permission: 'hourly.thermal_units.view' },
-      { label: 'System Conditions', icon: <BarChart />, path: '/hourly/system-conditions', permission: 'hourly.system_conditions.view' },
+      { label: 'System Generation', icon: <BarChart />, path: '/hourly/system-conditions', permission: 'hourly.system_conditions.view', plants: [SYSTEM_GENERATION_PLANT] },
       { label: 'Exchange Generation', icon: <ElectricBolt />, path: '/hourly/exchange-generation', permission: 'hourly.exchange_generation.view' },
       { label: 'Bus Voltages', icon: <ElectricBolt />, path: '/hourly/bus-voltages', permission: 'hourly.bus_voltages.view' },
       { label: 'Peak Period Readings', icon: <BarChart />, path: '/hourly/peak-period', permission: 'hourly.peak_period.view' },
@@ -150,6 +153,7 @@ const getNavItems = (bopLabel: string): NavItem[] => [
       { label: 'Role Permissions', icon: <Security />, path: '/admin/role-permissions', permission: 'roles.edit' },
       { label: 'Users', icon: <People />, path: '/admin/users', permission: 'users.view' },
       { label: 'Dashboard Layouts', icon: <Dashboard />, path: '/admin/dashboard-layouts', permission: 'dashboard.layouts.manage' },
+      { label: 'Shift Settings', icon: <Schedule />, path: '/admin/shift-settings', permission: 'settings.shifts.manage' },
       { label: 'Audit Trail', icon: <Security />, path: '/admin/audit-log', permission: 'admin.audit.view' },
     ],
   },
@@ -193,7 +197,7 @@ interface SidebarProps {
 export default function Sidebar({ open }: SidebarProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { profile, hasPermission, isPlantUser, isAdmin, userPlantClassifications } = useUser();
+  const { profile, hasPermission, isPlantUser, isAdmin, userPlantClassifications, userPlantCodes } = useUser();
   const [expanded, setExpanded] = useState<string[]>(['Dashboard']);
 
   const toggleExpand = (label: string) => {
@@ -207,6 +211,7 @@ export default function Sidebar({ open }: SidebarProps) {
   const canSee = (item: NavItem): boolean => {
     if (!item.permission) return true;
     if (!hasPermission(item.permission)) return false;
+    if (item.plants && !isAdmin && isPlantUser && !item.plants.some((p) => userPlantCodes.some((c) => c.toUpperCase() === p.toUpperCase()))) return false;
 
     // Only apply plant-type filtering to plant-restricted users with a known classification
     if (isPlantUser && userPlantClassifications.length > 0) {

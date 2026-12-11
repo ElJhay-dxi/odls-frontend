@@ -1,6 +1,7 @@
 import { useSearchDeepLink } from '../../hooks/useSearchDeepLink';
+import { isOvernightShift, useShiftSettings } from '../../utils/shiftConfig';
 import {
-  Box, Card, CardContent, CardHeader, TextField, Button, CircularProgress,
+  Autocomplete, Box, Card, CardContent, CardHeader, TextField, Button, CircularProgress,
   Alert, Typography, MenuItem, FormControl, InputLabel, Select,
   Grid, Divider, Chip, Stack, Paper, IconButton, Tooltip, Collapse,
   OutlinedInput, Checkbox, ListItemText, Table, TableBody, TableCell,
@@ -24,12 +25,13 @@ import { bopEquipmentApi } from '../../api/masterData/bopEquipmentApi';
 import StationLogHistoryDialog from '../../components/stationLog/StationLogHistoryDialog';
 import { powerPlantApi } from '../../api/masterData/powerPlantApi';
 import { plantUnitApi } from '../../api/masterData/plantUnitApi';
-import { plantBusApi } from '../../api/hourly/hourlyBusVoltageApi';
 import { hydroStationLogApi } from '../../api/stationLog/hydroStationLogApi';
 import { safetyDocumentTypeApi } from '../../api/masterData/safetyDocumentTypeApi';
 import { shiftLogApi } from '../../api/stationLog/shiftLogApi';
 import type { PowerPlant, PlantUnit } from '../../types/masterData';
-import type { PlantBus } from '../../types/plantBus';
+import type { PlantLine } from '../../types/masterData';
+import { plantLineApi } from '../../api/masterData/plantLineApi';
+import LogCountdownChip from '../../components/shared/LogCountdownChip';
 import type {
   HydroStationLog, HydroStationLogEntry, HydroStationLogCondition,
   HydroStationLogPermit, HydroStationLogPermitForm,
@@ -57,8 +59,14 @@ const emptyCondition = (): CreateConditionForm => ({
 
 const TEXT_HEADER_FIELDS = [
   { key: 'applicationsForOutage', label: 'Applications for Outage' },
+  { key: 'approvalsForOutage',    label: 'Approval of Outage' },
   { key: 'miscNotes',             label: 'Miscellaneous Notes' },
 ] as const;
+
+const parseNotes = (json?: string | null): Record<string, string> => {
+  if (!json) return {};
+  try { const v = JSON.parse(json); return v && typeof v === 'object' ? v as Record<string, string> : {}; } catch { return {}; }
+};
 
 type TextHeaderKey = typeof TEXT_HEADER_FIELDS[number]['key'];
 type TimelineItemType = 'entry' | 'condition' | 'handover';
@@ -78,6 +86,7 @@ const toStr = (arr: string[]) => arr.join(', ');
 
 export default function HydroStationLogPage() {
   const { canCreate, canEdit, canDelete } = useSectionPermissions('station_logs.hydro');
+  useShiftSettings();
   const { isPlantUser, userPlantClassifications } = useUser();
   const navigate = useNavigate();
   const isWrongPlantType = isPlantUser && userPlantClassifications.length > 0
@@ -88,7 +97,9 @@ export default function HydroStationLogPage() {
   const { availablePlants, plantLocked, autoPlantCode } = usePlantFilter(plants);
   const [allPlants, setAllPlants] = useState<PowerPlant[]>([]);
   const [plantUnits, setPlantUnits] = useState<PlantUnit[]>([]);
-  const [plantBuses, setPlantBuses] = useState<PlantBus[]>([]);
+  const [plantLines, setPlantLines] = useState<PlantLine[]>([]);
+  const [lineNotes, setLineNotes] = useState<Record<string, string>>({});
+  const [remarkSuggestions, setRemarkSuggestions] = useState<string[]>([]);
 
   const deepLink = useSearchDeepLink();
 
@@ -119,8 +130,8 @@ export default function HydroStationLogPage() {
   const [selectedUnits, setSelectedUnits] = useState<string[]>([]);
   const [selectedBuses, setSelectedBuses] = useState<string[]>([]);
   const [headerTextForm, setHeaderTextForm] = useState<Pick<UpdateHydroStationLogForm,
-    'stationService' | 'permitsInEffect' | 'applicationsForOutage' | 'miscNotes'>>({
-    stationService: '', permitsInEffect: '', applicationsForOutage: '', miscNotes: '',
+    'stationService' | 'permitsInEffect' | 'applicationsForOutage' | 'approvalsForOutage' | 'miscNotes'>>({
+    stationService: '', permitsInEffect: '', applicationsForOutage: '', approvalsForOutage: '', miscNotes: '',
   });
   const [headerEditing, setHeaderEditing] = useState(false);
   const [savingHeader, setSavingHeader] = useState(false);
@@ -202,9 +213,10 @@ export default function HydroStationLogPage() {
   }, [autoPlantCode]);
 
   useEffect(() => {
-    if (!selectedPlant) { setPlantUnits([]); setPlantBuses([]); return; }
+    if (!selectedPlant) { setPlantUnits([]); setPlantLines([]); setRemarkSuggestions([]); return; }
     plantUnitApi.getByPlant(selectedPlant).then((res) => setPlantUnits(res.data));
-    plantBusApi.getAll(selectedPlant).then((res) => setPlantBuses(res.data));
+    plantLineApi.getAll(selectedPlant).then((res) => setPlantLines(res.data)).catch(() => setPlantLines([]));
+    hydroStationLogApi.lineRemarks(selectedPlant).then((res) => setRemarkSuggestions(res.data)).catch(() => setRemarkSuggestions([]));
   }, [selectedPlant]);
 
   useEffect(() => {
@@ -267,10 +279,12 @@ export default function HydroStationLogPage() {
     setSsRows(savedSsRef.current);
     setSelectedUnits(toArray(data.unitsInService));
     setSelectedBuses(toArray(data.linesInService));
+    setLineNotes(parseNotes(data.linesInServiceNotes));
     setHeaderTextForm({
       stationService: data.stationService ?? '',
       permitsInEffect: data.permitsInEffect ?? '',
       applicationsForOutage: data.applicationsForOutage ?? '',
+      approvalsForOutage: data.approvalsForOutage ?? '',
       miscNotes: data.miscNotes ?? '',
     });
     setSummaryForm({
@@ -323,7 +337,7 @@ export default function HydroStationLogPage() {
       // From previous day, only include the overnight shift (last shift that covers midnight)
       // Include both C (hydro) and B (thermal) overnight shifts from prev day
       const overnightHandovers = prevHandovers.filter((h) =>
-        h.shiftCode === 'C' || h.shiftCode === 'B'
+        isOvernightShift('hydro', h.shiftCode)
       );
 
       setShiftHandovers([...currentHandovers, ...overnightHandovers]);
@@ -373,6 +387,23 @@ export default function HydroStationLogPage() {
     } catch { setPermitError('Failed to delete permit.'); }
     finally { setDeletingPermit(false); }
   };
+
+  /** Fills the summary from the day's daily readings: empty fields only, unless overwrite is set. */
+  const fillFromDaily = async (overwrite: boolean) => {
+    if (!selectedPlant || !selectedDate) return;
+    try {
+      const { data } = await hydroStationLogApi.dailyValues(selectedPlant, selectedDate);
+      const put = (cur: string, v: number | null) => (v == null || (!overwrite && cur !== '') ? cur : String(v));
+      setSummaryForm((p) => ({ ...p, energyGeneratedKwh: put(p.energyGeneratedKwh, data.energyKwh) }));
+      setForebayLevelM((c) => put(c, data.headWater));
+      setTailraceLevelM((c) => put(c, data.tailWater));
+      setNetHeadM((c) => put(c, data.netHead));
+    } catch { /* the daily readings are optional */ }
+  };
+  useEffect(() => {
+    if (summaryEditing) fillFromDaily(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summaryEditing]);
 
   const handleSaveSummaryTotals = async () => {
     if (!log) return;
@@ -429,7 +460,7 @@ export default function HydroStationLogPage() {
     shiftHandovers.forEach((h) => {
       const handoverDate = h.logDate?.split('T')[0];
       const isCurrentDay = handoverDate === selectedDate;
-      const isPrevDayOvernight = !isCurrentDay && (h.shiftCode === 'C' || h.shiftCode === 'B');
+      const isPrevDayOvernight = !isCurrentDay && isOvernightShift('hydro', h.shiftCode);
 
       if (!isCurrentDay && !isPrevDayOvernight) return;
 
@@ -503,6 +534,7 @@ export default function HydroStationLogPage() {
 
   const buildHeaderPayload = (): UpdateHydroStationLogForm => ({
     unitsInService: toStr(selectedUnits), linesInService: toStr(selectedBuses),
+    linesInServiceNotes: JSON.stringify(Object.fromEntries(selectedBuses.filter((c) => (lineNotes[c] ?? '').trim()).map((c) => [c, lineNotes[c].trim()]))),
     ...headerTextForm,
     energyGeneratedKwh: log?.energyGeneratedKwh != null ? log.energyGeneratedKwh.toString() : null,
     shiftLeaderName: log?.shiftLeaderName ?? '',
@@ -723,7 +755,9 @@ export default function HydroStationLogPage() {
 
 
   const getUnitName = (code: string) => plantUnits.find((u) => u.unitCode === code)?.unitName ?? code;
-  const getBusName = (code: string) => plantBuses.find((b) => b.busCode === code)?.busName ?? code;
+  const getLineName = (code: string) => plantLines.find((l) => l.lineCode === code)?.lineName ?? code;
+  const isAgs = selectedPlant.toUpperCase() === 'AGS';
+  const levelUnit = isAgs ? 'ft' : 'm';
   const plantDisplayName = availablePlants.find((p) => p.plantCode === selectedPlant)?.plantName ?? selectedPlant;
 
   const timeline = log ? buildTimeline() : [];
@@ -763,7 +797,7 @@ export default function HydroStationLogPage() {
         title="Hydro Station Log"
         subtitle="Daily operational log for hydro power stations"
         breadcrumbs={[{ label: 'Station Logs' }, { label: 'Hydro Station Log' }]}
-        extra={selectedPlant ? (<>{log && <Tooltip title="Download PDF"><span><IconButton disabled={pdfBusy} onClick={() => downloadPdf(log.id, selectedPlant, selectedDate)}><PictureAsPdf /></IconButton></span></Tooltip>}<Tooltip title="Station log history"><IconButton onClick={() => setHistoryOpen(true)}><History /></IconButton></Tooltip></>) : undefined}
+        extra={selectedPlant ? (<><LogCountdownChip date={selectedDate} />{log && <Tooltip title="Download PDF"><span><IconButton disabled={pdfBusy} onClick={() => downloadPdf(log.id, selectedPlant, selectedDate)}><PictureAsPdf /></IconButton></span></Tooltip>}<Tooltip title="Station log history"><IconButton onClick={() => setHistoryOpen(true)}><History /></IconButton></Tooltip></>) : undefined}
       />
 
       {isWrongPlantType && (
@@ -971,23 +1005,44 @@ export default function HydroStationLogPage() {
                   )}
 
                   <Grid size={{ xs: 12, sm: 6 }}>
-                    {headerEditing ? renderMultiSelect(
-                      'Lines in Service',
-                      plantBuses.map((b) => ({ value: b.busCode, label: `${b.busName} (${b.busCode})` })),
-                      selectedBuses, setSelectedBuses, plantBuses.length === 0,
+                    {headerEditing ? (
+                      <Box>
+                        {renderMultiSelect(
+                          'Lines in Service',
+                          plantLines.map((l) => ({ value: l.lineCode, label: `${l.lineName} (${l.lineCode})` })),
+                          selectedBuses, setSelectedBuses, plantLines.length === 0,
+                        )}
+                        {plantLines.length === 0 && (
+                          <Typography variant="caption" color="text.secondary">No lines found in master data for this plant. Add them under the plant's lines.</Typography>
+                        )}
+                        <Stack spacing={1} sx={{ mt: selectedBuses.length > 0 ? 1.5 : 0 }}>
+                          {selectedBuses.map((code) => (
+                            <Autocomplete key={code} freeSolo size="small" options={remarkSuggestions}
+                              value={lineNotes[code] ?? ''} inputValue={lineNotes[code] ?? ''}
+                              onInputChange={(_, v) => setLineNotes((p) => ({ ...p, [code]: v }))}
+                              renderInput={(params) => <TextField {...params} label={`Remark for ${getLineName(code)}`} placeholder="Optional" />} />
+                          ))}
+                        </Stack>
+                      </Box>
                     ) : (
                       <Box>
                         <Typography variant="caption" color="text.secondary"
                           sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                           Lines in Service
                         </Typography>
-                        <Stack direction="row" spacing={0.5} sx={{ mt: 0.5, flexWrap: 'wrap' }} useFlexGap>
-                          {toArray(log.linesInService).length > 0
-                            ? toArray(log.linesInService).map((code) => (
-                              <Chip key={code} label={getBusName(code)} size="small" color="secondary" variant="outlined" />
-                            ))
-                            : <Typography variant="body2" sx={{ fontStyle: 'italic', color: '#999' }}>Not specified</Typography>}
-                        </Stack>
+                        {toArray(log.linesInService).length > 0 ? (
+                          <Stack spacing={0.5} sx={{ mt: 0.5 }}>
+                            {toArray(log.linesInService).map((code) => {
+                              const remark = parseNotes(log.linesInServiceNotes)[code];
+                              return (
+                                <Stack key={code} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                                  <Chip label={getLineName(code)} size="small" color="secondary" variant="outlined" />
+                                  {remark && <Typography variant="body2" color="text.secondary">{remark}</Typography>}
+                                </Stack>
+                              );
+                            })}
+                          </Stack>
+                        ) : <Typography variant="body2" sx={{ fontStyle: 'italic', color: '#999', mt: 0.5 }}>Not specified</Typography>}
                       </Box>
                     )}
                   </Grid>
@@ -995,7 +1050,7 @@ export default function HydroStationLogPage() {
                     <StationServiceEditor options={transformerOptions} rows={ssRows} onChange={setSsRows} editing={headerEditing} />
                   </Grid>
                   {TEXT_HEADER_FIELDS.map((field) => (
-                    <Grid key={field.key} size={{ xs: 12, sm: 6 }}>
+                    <Grid key={field.key} size={{ xs: 12 }}>
                       {headerEditing ? (
                         <TextField label={field.label} fullWidth multiline maxRows={3} size="small"
                           value={headerTextForm[field.key as TextHeaderKey]}
@@ -1612,33 +1667,21 @@ export default function HydroStationLogPage() {
                 {summarySaveSuccess && <Alert severity="success" onClose={() => setSummarySaveSuccess(false)} sx={{ mb: 2 }}>Summary saved successfully.</Alert>}
                 {summarySaveError && <Alert severity="error" onClose={() => setSummarySaveError(null)} sx={{ mb: 2 }}>{summarySaveError}</Alert>}
 
+                {summaryEditing && canEdit && (
+                  <Stack direction="row" spacing={1} sx={{ mb: 1.5, alignItems: 'center' }}>
+                    <Button size="small" variant="text" onClick={() => fillFromDaily(true)}>Fill from daily readings</Button>
+                    <Typography variant="caption" color="text.secondary">Energy from Daily Energy Generation, levels from Daily Water Levels.</Typography>
+                  </Stack>
+                )}
                 {/* Fixed top-level fields */}
                 <Typography variant="caption" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: '#1B5E20', mb: 1.5, display: 'block' }}>Generation Totals</Typography>
                 <Grid container spacing={2} sx={{ mb: 2 }}>
-                  <Grid size={{ xs: 12, sm: 6 }}>
+                  <Grid size={{ xs: 12, sm: 8 }}>
                     <TextField label="Energy Generated" type="number" fullWidth size="small"
                       value={summaryForm.energyGeneratedKwh}
                       onChange={(e) => setSummaryForm((prev) => ({ ...prev, energyGeneratedKwh: e.target.value }))}
                       disabled={!canEdit || !summaryEditing}
                       slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">kWh</Typography> } }} />
-                  </Grid>
-                  <Grid size={{ xs: 12, sm: 6 }}>
-                    <TextField label="Total Generation" type="number" fullWidth size="small"
-                      value={totalGenerationMwh} onChange={(e) => setTotalGenerationMwh(e.target.value)}
-                      disabled={!canEdit || !summaryEditing}
-                      slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">MWh</Typography> } }} />
-                  </Grid>
-                  <Grid size={{ xs: 12, sm: 4 }}>
-                    <TextField label="Station Service" type="number" fullWidth size="small"
-                      value={totalStationServiceMwh} onChange={(e) => setTotalStationServiceMwh(e.target.value)}
-                      disabled={!canEdit || !summaryEditing}
-                      slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">MWh</Typography> } }} />
-                  </Grid>
-                  <Grid size={{ xs: 12, sm: 4 }}>
-                    <TextField label="Net Generation" type="number" fullWidth size="small"
-                      value={netGenerationMwh} onChange={(e) => setNetGenerationMwh(e.target.value)}
-                      disabled={!canEdit || !summaryEditing}
-                      slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">MWh</Typography> } }} />
                   </Grid>
                   <Grid size={{ xs: 12, sm: 4 }}>
                     <TextField label="Shift Leader" fullWidth size="small"
@@ -1648,22 +1691,22 @@ export default function HydroStationLogPage() {
                       placeholder="Name of shift leader" />
                   </Grid>
                   <Grid size={{ xs: 12, sm: 4 }}>
-                    <TextField label="Forebay Level" type="number" fullWidth size="small"
+                    <TextField label="Headwater Level" type="number" fullWidth size="small"
                       value={forebayLevelM} onChange={(e) => setForebayLevelM(e.target.value)}
                       disabled={!canEdit || !summaryEditing}
-                      slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">m</Typography> } }} />
+                      slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">{levelUnit}</Typography> } }} />
                   </Grid>
                   <Grid size={{ xs: 12, sm: 4 }}>
-                    <TextField label="Tailrace Level" type="number" fullWidth size="small"
+                    <TextField label="Tailwater Level" type="number" fullWidth size="small"
                       value={tailraceLevelM} onChange={(e) => setTailraceLevelM(e.target.value)}
                       disabled={!canEdit || !summaryEditing}
-                      slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">m</Typography> } }} />
+                      slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">{levelUnit}</Typography> } }} />
                   </Grid>
                   <Grid size={{ xs: 12, sm: 4 }}>
                     <TextField label="Net Head" type="number" fullWidth size="small"
                       value={netHeadM} onChange={(e) => setNetHeadM(e.target.value)}
                       disabled={!canEdit || !summaryEditing}
-                      slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">m</Typography> } }} />
+                      slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">{levelUnit}</Typography> } }} />
                   </Grid>
                   <Grid size={{ xs: 12 }}>
                     <TextField label="Notes" fullWidth size="small" multiline maxRows={3}

@@ -12,8 +12,10 @@ export interface HourlySystemCondition {
   tt32TicoMW?: number; tt32TicoMVar?: number;
   tp47MW?: number; tp47MVar?: number;
   cenitMW?: number; cenitMVar?: number;
+  ax95MW?: number; ax95MVar?: number;
   am84MW?: number; am84MVar?: number;
   asgliSg51MW?: number; asgliSg51MVar?: number;
+  kt67MW?: number; kt67MVar?: number;
   at91MW?: number; at91MVar?: number;
   ka77MW?: number; ka77MVar?: number;
   cp76MW?: number; cp76MVar?: number;
@@ -47,13 +49,15 @@ export type SystemConditionForm = {
   tt32TicoMW: number | string; tt32TicoMVar: number | string;
   tp47MW: number | string; tp47MVar: number | string;
   cenitMW: number | string; cenitMVar: number | string;
+  ax95MW: number | string; ax95MVar: number | string;
   am84MW: number | string; am84MVar: number | string;
   asgliSg51MW: number | string; asgliSg51MVar: number | string;
+  kt67MW: number | string; kt67MVar: number | string;
   at91MW: number | string; at91MVar: number | string;
   ka77MW: number | string; ka77MVar: number | string;
   cp76MW: number | string; cp76MVar: number | string;
   ak79MW: number | string; ak79MVar: number | string;
   buiSolarMW: number | string; buiSolarMVar: number | string;
   valcoMW: number | string;
-  cieMW: number | string; cieMVar: number | string;
+  cieMW?: number | string; cieMVar?: number | string;   // no longer entered (CIE is on Exchange Generation)
 };
