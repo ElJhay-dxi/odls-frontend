@@ -88,6 +88,13 @@ const getNavItems = (bopLabel: string): NavItem[] => [
       { label: 'Water System', icon: <WaterDrop />, path: '/daily/water-system', permission: 'daily.water_system.view' },
       { label: 'Hydrology', icon: <WaterDrop />, path: '/hydrology', permission: 'daily.hydrology.view' },
       {
+        label: 'Daily Readings Settings',
+        icon: <Settings />,
+        children: [
+          { label: 'Efficiency Tables', icon: <TableChart />, path: '/daily/settings/efficiency-tables', permission: 'settings.efficiency.manage' },
+        ],
+      },
+      {
         label: 'VGIF Master Readings',
         icon: <GasMeter />,
         children: [
@@ -107,6 +114,13 @@ const getNavItems = (bopLabel: string): NavItem[] => [
       { label: 'Shift Logs', icon: <Assignment />, path: '/station-logs/shift-logs', permission: 'station_logs.shift_logs.view' },
       { label: 'Thermal Station Logs', icon: <ElectricBolt />, path: '/station-logs/thermal', permission: 'station_logs.thermal.view' },
       { label: 'Hydro Station Logs', icon: <WaterDrop />, path: '/station-logs/hydro', permission: 'station_logs.hydro.view' },
+      {
+        label: 'Station Log Settings',
+        icon: <Settings />,
+        children: [
+          { label: 'Shift Settings', icon: <Schedule />, path: '/station-logs/settings/shifts', permission: 'settings.shifts.manage' },
+        ],
+      },
     ],
   },
   {
@@ -154,7 +168,6 @@ const getNavItems = (bopLabel: string): NavItem[] => [
       { label: 'Role Permissions', icon: <Security />, path: '/admin/role-permissions', permission: 'roles.edit' },
       { label: 'Users', icon: <People />, path: '/admin/users', permission: 'users.view' },
       { label: 'Dashboard Layouts', icon: <Dashboard />, path: '/admin/dashboard-layouts', permission: 'dashboard.layouts.manage' },
-      { label: 'Shift Settings', icon: <Schedule />, path: '/admin/shift-settings', permission: 'settings.shifts.manage' },
       { label: 'Audit Trail', icon: <Security />, path: '/admin/audit-log', permission: 'admin.audit.view' },
     ],
   },

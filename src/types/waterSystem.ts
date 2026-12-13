@@ -76,7 +76,34 @@ export interface HydroWaterDischarge {
   spillwayDischarge: number;
   efficiencyKwCfs: number;
   efficiencyKwMcs: number;
+  totalDischarge: number;
+  dischargeUnit?: string;
+  calculated: boolean;
+  units: HydroUnitDischarge[];
   createdOn: string;
   createdByName: string;
   createdByEmail: string;
+}
+export interface HydroUnitDischarge {
+  unitCode: string;
+  unitName: string;
+  energyKwh?: number | null;
+  serviceHours?: number | null;
+  averageLoadMW?: number | null;
+  efficiency?: number | null;
+  discharge: number;
+  calculated: boolean;
+  note?: string | null;
+}
+
+/** What the discharge form shows: calculated unit discharges (plants with an efficiency table) or the units to enter. */
+export interface HydroDischargePreview {
+  calculated: boolean;
+  dischargeUnit: string;
+  levelUnit: string;
+  headFt?: number | null;
+  netHeadM?: number | null;
+  plantEnergyKwh: number;
+  units: HydroUnitDischarge[];
+  notes: string[];
 }

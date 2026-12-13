@@ -1,7 +1,7 @@
 import axiosInstance from '../axiosInstance';
 import type {
   WaterMeterReading, FreshwaterTankLevel, DeminWaterTankLevel,
-  GtCo2Level, HydroWaterLevel, HydroWaterDischarge,
+  GtCo2Level, HydroWaterLevel, HydroWaterDischarge, HydroDischargePreview,
 } from '../../types/waterSystem';
 
 const mk = <T>(base: string) => ({
@@ -22,3 +22,6 @@ export const desalinatedWaterApi    = mk<WaterMeterReading>('/dailydesalinatedwa
 export const wasteWaterApi          = mk<WaterMeterReading>('/dailywastewater');
 export const hydroWaterLevelApi     = mk<HydroWaterLevel>('/dailyhydrowaterlevel');
 export const hydroWaterDischargeApi = mk<HydroWaterDischarge>('/dailyhydrowaterdischarge');
+/** Unit discharges for a plant and day before saving (calculated from the efficiency table, or the units to enter). */
+export const hydroDischargePreviewApi = (plantCode: string, date: string) =>
+  axiosInstance.get<HydroDischargePreview>('/dailyhydrowaterdischarge/preview', { params: { plantCode, date } });

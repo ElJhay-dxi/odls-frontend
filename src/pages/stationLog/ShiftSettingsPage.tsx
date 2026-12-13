@@ -56,7 +56,7 @@ export default function ShiftSettingsPage() {
   return (
     <Box>
       <PageHeader title="Shift settings" subtitle="The shifts plants work in. The first shift of a day hands over from the last shift of the day before."
-        breadcrumbs={[{ label: 'Admin' }, { label: 'Shift settings' }]} />
+        breadcrumbs={[{ label: 'Station Logs' }, { label: 'Settings' }, { label: 'Shift settings' }]} />
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>{error}</Alert>}
       <Stack spacing={2}>
         {TYPES.map((t) => {

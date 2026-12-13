@@ -85,7 +85,8 @@ const VgifSettingsPage = lazy(() => import('./pages/vgif/VgifSettingsPage'));
 const VgifReportsPage = lazy(() => import('./pages/vgif/VgifReportsPage'));
 const VgifAg12AnalysisPage = lazy(() => import('./pages/vgif/VgifAg12AnalysisPage'));
 const DashboardLayoutsPage = lazy(() => import('./pages/admin/DashboardLayoutsPage'));
-const ShiftSettingsPage = lazy(() => import('./pages/admin/ShiftSettingsPage'));
+const ShiftSettingsPage = lazy(() => import('./pages/stationLog/ShiftSettingsPage'));
+const EfficiencyTablesPage = lazy(() => import('./pages/daily/EfficiencyTablesPage'));
 
 // Admin
 const PermissionsPage = lazy(() => import('./pages/admin/PermissionsPage'));
@@ -203,7 +204,8 @@ export default function App() {
                   <Route path="admin/users" element={<G p="users.view"><UsersPage /></G>} />
                   <Route path="admin/users/:id" element={<G p="users.view"><UserProfilePage /></G>} />
                   <Route path="admin/dashboard-layouts" element={<G p="dashboard.layouts.manage"><DashboardLayoutsPage /></G>} />
-                  <Route path="admin/shift-settings" element={<G p="settings.shifts.manage"><ShiftSettingsPage /></G>} />
+                  <Route path="daily/settings/efficiency-tables" element={<G p="settings.efficiency.manage"><EfficiencyTablesPage /></G>} />
+                  <Route path="station-logs/settings/shifts" element={<G p="settings.shifts.manage"><ShiftSettingsPage /></G>} />
                   <Route path="admin/audit-log" element={<G p="admin.audit.view"><AuditLogPage /></G>} />
 
                   <Route path="*" element={<Navigate to="/" replace />} />

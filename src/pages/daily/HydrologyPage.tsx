@@ -12,11 +12,16 @@ import { useNavigate } from 'react-router-dom';
 import PageHeader from '../../components/shared/PageHeader';
 import ConfirmDialog from '../../components/shared/ConfirmDialog';
 import { powerPlantApi } from '../../api/masterData/powerPlantApi';
-import { hydroWaterLevelApi, hydroWaterDischargeApi } from '../../api/daily/waterSystemApi';
+import { hydroWaterLevelApi, hydroWaterDischargeApi, hydroDischargePreviewApi } from '../../api/daily/waterSystemApi';
 import type { PowerPlant } from '../../types/masterData';
-import type { HydroWaterLevel, HydroWaterDischarge } from '../../types/waterSystem';
+import type { HydroWaterLevel, HydroWaterDischarge, HydroDischargePreview } from '../../types/waterSystem';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
 import { usePlantTypeGuard } from '../../hooks/usePlantTypeGuard';
+
+/** Plants that keep levels in ft and discharge in cfs (matches the backend); others use m and m³/s. */
+const IMPERIAL = new Set(['AGS']);
+const levelUnitOf = (plant: string) => (IMPERIAL.has(plant.toUpperCase()) ? 'ft' : 'm');
+const fmt = (n: number | null | undefined, d = 2) => (n == null ? '–' : n.toLocaleString('en-GB', { maximumFractionDigits: d }));
 
 const TABS = [
   { label: 'Water Levels', key: 'levels' },
@@ -38,10 +43,10 @@ export default function HydrologyPage() {
   const [logDate, setLogDate] = useState(deepLink.date ?? new Date().toISOString().split('T')[0]);
   const [headWaterLevel, setHeadWaterLevel] = useState('');
   const [tailWaterLevel, setTailWaterLevel] = useState('');
-  const [unitDischarge, setUnitDischarge] = useState('');
   const [spillwayDischarge, setSpillwayDischarge] = useState('');
-  const [effKwCfs, setEffKwCfs] = useState('');
-  const [effKwMcs, setEffKwMcs] = useState('');
+  const [unitInputs, setUnitInputs] = useState<Record<string, string>>({});
+  const [preview, setPreview] = useState<HydroDischargePreview | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
   const [editTarget, setEditTarget] = useState<HydroWaterLevel | HydroWaterDischarge | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -68,9 +73,21 @@ export default function HydrologyPage() {
   useEffect(() => {
     setPlantCode(''); setLogDate(new Date().toISOString().split('T')[0]);
     setHeadWaterLevel(''); setTailWaterLevel('');
-    setUnitDischarge(''); setSpillwayDischarge(''); setEffKwCfs(''); setEffKwMcs('');
+    setSpillwayDischarge(''); setUnitInputs({});
     setEditTarget(null); setSaveError(null); setSaveSuccess(false);
   }, [tabIndex]);
+
+  // Discharge: what the units come to for this plant and day (calculated from the efficiency table, or to enter)
+  useEffect(() => {
+    if (tabIndex !== 1 || !plantCode || !logDate) { setPreview(null); return; }
+    let cancelled = false;
+    setLoadingPreview(true);
+    hydroDischargePreviewApi(plantCode, logDate)
+      .then((r) => { if (!cancelled) setPreview(r.data); })
+      .catch(() => { if (!cancelled) setPreview(null); })
+      .finally(() => { if (!cancelled) setLoadingPreview(false); });
+    return () => { cancelled = true; };
+  }, [tabIndex, plantCode, logDate]);
 
   const fetchRecords = useCallback(async () => {
     if (!filterPlant) return;
@@ -95,7 +112,7 @@ export default function HydrologyPage() {
   const resetForm = () => {
     setEditTarget(null);
     setHeadWaterLevel(''); setTailWaterLevel('');
-    setUnitDischarge(''); setSpillwayDischarge(''); setEffKwCfs(''); setEffKwMcs('');
+    setSpillwayDischarge(''); setUnitInputs({});
     setSaveError(null); setSaveSuccess(false);
   };
 
@@ -109,10 +126,8 @@ export default function HydrologyPage() {
   const openEditDischarge = (row: HydroWaterDischarge) => {
     setEditTarget(row); setTabIndex(1); setSaveError(null); setSaveSuccess(false);
     setPlantCode(row.plantCode); setLogDate(row.logDate.split('T')[0]);
-    setUnitDischarge(String(row.unitDischarge));
     setSpillwayDischarge(String(row.spillwayDischarge));
-    setEffKwCfs(String(row.efficiencyKwCfs));
-    setEffKwMcs(String(row.efficiencyKwMcs));
+    setUnitInputs(Object.fromEntries((row.units ?? []).map((u) => [u.unitCode, String(u.discharge)])));
   };
 
   const handleSave = async () => {
@@ -123,7 +138,10 @@ export default function HydrologyPage() {
         if (editTarget) await hydroWaterLevelApi.update(editTarget.id, payload);
         else await hydroWaterLevelApi.create({ plantCode, logDate, ...payload });
       } else {
-        const payload = { unitDischarge: Number(unitDischarge), spillwayDischarge: Number(spillwayDischarge), efficiencyKwCfs: Number(effKwCfs), efficiencyKwMcs: Number(effKwMcs) };
+        const payload = {
+          spillwayDischarge: Number(spillwayDischarge) || 0,
+          units: (preview?.units ?? []).map((u) => ({ unitCode: u.unitCode, unitName: u.unitName, discharge: Number(unitInputs[u.unitCode]) || 0 })),
+        };
         if (editTarget) await hydroWaterDischargeApi.update(editTarget.id, payload);
         else await hydroWaterDischargeApi.create({ plantCode, logDate, ...payload });
       }
@@ -151,9 +169,18 @@ export default function HydrologyPage() {
   };
 
   const netHead = (Number(headWaterLevel) || 0) - (Number(tailWaterLevel) || 0);
+  const lu = levelUnitOf(plantCode || filterPlant);
   const isFormValid = tabIndex === 0
     ? plantCode && logDate && headWaterLevel !== '' && tailWaterLevel !== ''
-    : plantCode && logDate && unitDischarge !== '' && spillwayDischarge !== '';
+    : plantCode && logDate && spillwayDischarge !== '' && !!preview;
+
+  // Discharge totals as they will be saved
+  const du = preview?.dischargeUnit ?? 'm³/s';
+  const unitQ = (preview?.units ?? []).reduce((s, u) => s + (preview?.calculated ? u.discharge : (Number(unitInputs[u.unitCode]) || 0)), 0);
+  const spillQ = Number(spillwayDischarge) || 0;
+  const avgKw = (preview?.plantEnergyKwh ?? 0) / 24;
+  const cfs = du === 'cfs' ? unitQ : unitQ * 35.315;
+  const m3s = du === 'cfs' ? unitQ * 0.0283 : unitQ;
 
   // ── Plant type guard — blocks access for thermal-only users ──────────────────
   if (isWrongPlantType) return (
@@ -217,41 +244,91 @@ export default function HydrologyPage() {
                   <>
                     <Grid container spacing={2}>
                       <Grid size={{ xs: 12, sm: 6 }}>
-                        <TextField label="Head Water Level" type="number" fullWidth required
+                        <TextField label="Headwater Level" type="number" fullWidth required
                           value={headWaterLevel} onChange={(e) => setHeadWaterLevel(e.target.value)}
-                          slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">m</Typography> } }} />
+                          slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">{lu}</Typography> } }} />
                       </Grid>
                       <Grid size={{ xs: 12, sm: 6 }}>
-                        <TextField label="Tail Water Level" type="number" fullWidth required
+                        <TextField label="Tailwater Level" type="number" fullWidth required
                           value={tailWaterLevel} onChange={(e) => setTailWaterLevel(e.target.value)}
-                          slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">m</Typography> } }} />
+                          slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">{lu}</Typography> } }} />
                       </Grid>
                     </Grid>
                     {(headWaterLevel || tailWaterLevel) && (
                       <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, backgroundColor: 'action.hover' }}>
                         <Typography variant="caption" color="text.secondary">Net Head</Typography>
-                        <Typography variant="h5" sx={{ fontWeight: 700 }}>{netHead.toFixed(3)} m</Typography>
-                        <Typography variant="caption" color="text.secondary">Head Water − Tail Water</Typography>
+                        <Typography variant="h5" sx={{ fontWeight: 700 }}>{netHead.toFixed(3)} {lu}</Typography>
+                        <Typography variant="caption" color="text.secondary">Headwater − Tailwater</Typography>
                       </Paper>
                     )}
                   </>
                 )}
 
                 {tabIndex === 1 && (
-                  <Grid container spacing={2}>
-                    <Grid size={{ xs: 12, sm: 6 }}>
-                      <TextField label="Unit Discharge" type="number" fullWidth required value={unitDischarge} onChange={(e) => setUnitDischarge(e.target.value)} />
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 6 }}>
-                      <TextField label="Spillway Discharge" type="number" fullWidth required value={spillwayDischarge} onChange={(e) => setSpillwayDischarge(e.target.value)} />
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 6 }}>
-                      <TextField label="Efficiency (kW/cfs)" type="number" fullWidth required value={effKwCfs} onChange={(e) => setEffKwCfs(e.target.value)} />
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 6 }}>
-                      <TextField label="Efficiency (kW/mcs)" type="number" fullWidth required value={effKwMcs} onChange={(e) => setEffKwMcs(e.target.value)} />
-                    </Grid>
-                  </Grid>
+                  !plantCode ? (
+                    <Typography variant="body2" color="text.secondary">Select a plant and date.</Typography>
+                  ) : loadingPreview && !preview ? (
+                    <Box sx={{ textAlign: 'center', py: 2 }}><CircularProgress size={24} /></Box>
+                  ) : preview && (
+                    <Stack spacing={2}>
+                      <Typography variant="body2" color="text.secondary">
+                        {preview.calculated
+                          ? `Unit discharge is calculated from each unit's energy, service hours, the net head and the efficiency table${preview.headFt != null ? ` (net head ${fmt(preview.headFt, 2)} ft, ${fmt(preview.netHeadM, 3)} m)` : ''}.`
+                          : `Enter each unit's discharge in ${du}.`}
+                      </Typography>
+                      {preview.notes.map((n) => <Alert key={n} severity="warning">{n}</Alert>)}
+                      <Table size="small">
+                        <TableHead>
+                          <TableRow>
+                            <TableCell>Unit</TableCell>
+                            {preview.calculated && <><TableCell align="right">kWh</TableCell><TableCell align="right">SH</TableCell><TableCell align="right">Avg MW</TableCell><TableCell align="right">Efficiency</TableCell></>}
+                            <TableCell align="right">Discharge ({du})</TableCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {preview.units.map((u) => (
+                            <TableRow key={u.unitCode}>
+                              <TableCell>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>{u.unitName}</Typography>
+                                {u.note && <Typography variant="caption" color="warning.main">{u.note}</Typography>}
+                              </TableCell>
+                              {preview.calculated ? (
+                                <>
+                                  <TableCell align="right">{fmt(u.energyKwh, 0)}</TableCell>
+                                  <TableCell align="right">{fmt(u.serviceHours, 2)}</TableCell>
+                                  <TableCell align="right">{fmt(u.averageLoadMW, 2)}</TableCell>
+                                  <TableCell align="right">{fmt(u.efficiency, 4)}</TableCell>
+                                  <TableCell align="right" sx={{ fontWeight: 700 }}>{fmt(u.discharge, 2)}</TableCell>
+                                </>
+                              ) : (
+                                <TableCell align="right">
+                                  <TextField type="number" size="small" sx={{ width: 140 }} value={unitInputs[u.unitCode] ?? ''}
+                                    onChange={(e) => setUnitInputs((p) => ({ ...p, [u.unitCode]: e.target.value }))}
+                                    slotProps={{ htmlInput: { min: 0, step: 'any' } }} />
+                                </TableCell>
+                              )}
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                      <TextField label={`Spillway Discharge (${du})`} type="number" fullWidth required value={spillwayDischarge}
+                        onChange={(e) => setSpillwayDischarge(e.target.value)} slotProps={{ htmlInput: { min: 0, step: 'any' } }} />
+                      <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+                        <Grid container spacing={1.5}>
+                          {[
+                            ['Units', `${fmt(unitQ)} ${du}`], ['Spill', `${fmt(spillQ)} ${du}`], ['Total plant discharge', `${fmt(unitQ + spillQ)} ${du}`],
+                            ['Efficiency', cfs > 0 ? `${fmt(avgKw / cfs, 3)} kW/cfs` : '–'], ['', m3s > 0 ? `${fmt(avgKw / m3s, 1)} kW/(m³/s)` : '–'],
+                          ].map(([k, v], idx) => (
+                            <Grid key={idx} size={{ xs: 6, sm: 4 }}>
+                              <Typography variant="caption" color="text.secondary">{k || ' '}</Typography>
+                              <Typography sx={{ fontWeight: 700 }}>{v}</Typography>
+                            </Grid>
+                          ))}
+                        </Grid>
+                        <Typography variant="caption" color="text.secondary">Efficiency = plant average kW (day's kWh ÷ 24) ÷ unit discharge.</Typography>
+                      </Paper>
+                    </Stack>
+                  )
                 )}
 
                 <Stack direction="row" spacing={1.5}>
@@ -307,7 +384,7 @@ export default function HydrologyPage() {
                     <Table size="small" stickyHeader>
                       <TableHead>
                         <TableRow>
-                          <TableCell>Date</TableCell><TableCell>Head (m)</TableCell><TableCell>Tail (m)</TableCell><TableCell>Net Head (m)</TableCell><TableCell align="right">Actions</TableCell>
+                          <TableCell>Date</TableCell><TableCell>Head ({lu})</TableCell><TableCell>Tail ({lu})</TableCell><TableCell>Net Head ({lu})</TableCell><TableCell align="right">Actions</TableCell>
                         </TableRow>
                       </TableHead>
                       <TableBody>
@@ -340,17 +417,18 @@ export default function HydrologyPage() {
                     <Table size="small" stickyHeader>
                       <TableHead>
                         <TableRow>
-                          <TableCell>Date</TableCell><TableCell>Unit Discharge</TableCell><TableCell>Spillway</TableCell><TableCell>Eff. kW/cfs</TableCell><TableCell>Eff. kW/mcs</TableCell><TableCell align="right">Actions</TableCell>
+                          <TableCell>Date</TableCell><TableCell>Units</TableCell><TableCell>Spillway</TableCell><TableCell>Total</TableCell><TableCell>kW/cfs</TableCell><TableCell>kW/(m³/s)</TableCell><TableCell align="right">Actions</TableCell>
                         </TableRow>
                       </TableHead>
                       <TableBody>
                         {dischargeRecords.map((row) => (
                           <TableRow key={row.id} data-record-id={row.id} hover>
                             <TableCell><Typography variant="body2" sx={{ fontWeight: 600 }}>{row.logDate.split('T')[0]}</Typography></TableCell>
-                            <TableCell><Typography variant="body2">{row.unitDischarge}</Typography></TableCell>
-                            <TableCell><Typography variant="body2">{row.spillwayDischarge}</Typography></TableCell>
-                            <TableCell><Typography variant="body2">{row.efficiencyKwCfs}</Typography></TableCell>
-                            <TableCell><Typography variant="body2">{row.efficiencyKwMcs}</Typography></TableCell>
+                            <TableCell><Typography variant="body2">{fmt(row.unitDischarge)}</Typography></TableCell>
+                            <TableCell><Typography variant="body2">{fmt(row.spillwayDischarge)}</Typography></TableCell>
+                            <TableCell><Typography variant="body2" sx={{ fontWeight: 600 }}>{fmt(row.totalDischarge || row.unitDischarge + row.spillwayDischarge)} {row.dischargeUnit ?? ''}</Typography></TableCell>
+                            <TableCell><Typography variant="body2">{fmt(row.efficiencyKwCfs, 3)}</Typography></TableCell>
+                            <TableCell><Typography variant="body2">{fmt(row.efficiencyKwMcs, 1)}</Typography></TableCell>
                             <TableCell align="right">
                               {canEdit && <Tooltip title="Edit"><IconButton size="small" color="primary" onClick={() => openEditDischarge(row)}><Edit fontSize="small" /></IconButton></Tooltip>}
                               {canDelete && <Tooltip title="Delete"><IconButton size="small" color="error" onClick={() => setDeleteTarget({ id: row.id, label: `${row.plantCode} discharge on ${row.logDate.split('T')[0]}` })}><Delete fontSize="small" /></IconButton></Tooltip>}
