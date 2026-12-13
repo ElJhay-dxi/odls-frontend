@@ -1,5 +1,5 @@
 import axiosInstance from '../axiosInstance';
-import type { PeakPeriodReading, PeakPeriodExchange, PeakSlotUnit } from '../../types/peakPeriod';
+import type { PeakPeriodReading, PeakPeriodExchange, PeakSlotUnit, PeakStation, PeakStationReading, PeakSlotTotals } from '../../types/peakPeriod';
 
 const BASE = '/peakperiodreadings';
 
@@ -41,4 +41,16 @@ export const peakPeriodApi = {
 
   saveExchange: (data: PeakPeriodExchange) =>
     axiosInstance.put<PeakPeriodExchange>(`${BASE}/exchange`, data),
+
+  getStations: (includeInactive = false) => axiosInstance.get<PeakStation[]>(`${BASE}/stations`, { params: { includeInactive } }),
+  addStation: (d: PeakStation) => axiosInstance.post<PeakStation>(`${BASE}/stations`, d),
+  updateStation: (id: string, d: PeakStation) => axiosInstance.put<PeakStation>(`${BASE}/stations/${id}`, d),
+  deleteStation: (id: string) => axiosInstance.delete(`${BASE}/stations/${id}`),
+
+  getStationReadings: (date: string) => axiosInstance.get<PeakStationReading[]>(`${BASE}/station-readings`, { params: { date } }),
+  saveStationReadings: (data: { logDate: string; intervalTime: string; readings: { stationId: string; mW: number | null; mVar: number | null }[] }) =>
+    axiosInstance.put(`${BASE}/station-readings`, data),
+
+  /** Total Hydro, Thermal and Grand Total per slot (VRA plants from their own readings + non-VRA plants AGS entered + CIE). */
+  getSystemTotals: (date: string) => axiosInstance.get<PeakSlotTotals[]>(`${BASE}/system-totals`, { params: { date } }),
 };

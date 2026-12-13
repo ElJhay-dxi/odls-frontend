@@ -38,31 +38,48 @@ export interface PeakSlotUnit {
   powerFactor: number | null;
 }
 
-/** Exchange and load figures (MW) for one time slot. */
+/** Exchange figures (MW) for one time slot. Recorded by AGS only. */
 export interface PeakPeriodExchange {
   id?: string;
   plantCode: string;
   logDate: string;
   intervalTime: string;
-  cieMW: number | null;
-  sonabelMW: number | null;
+  valcoMW: number | null;
+  cebMW: number | null;
+  nanMW: number | null;
+  cgtMW: number | null;
   ttagMW: number | null;
   btagMW: number | null;
-  cgtMW: number | null;
+  cieMW: number | null;
   caiMW: number | null;
-  cebMW: number | null;
-  valcoMW: number | null;
+  ceetMW: number | null;
+  tdsMW: number | null;
   updatedByName?: string;
 }
 
 export const EXCHANGE_FIELDS = [
-  { key: 'cieMW', label: 'CIE', group: 'Exchange' },
-  { key: 'sonabelMW', label: 'SONABEL', group: 'Exchange' },
-  { key: 'ttagMW', label: 'TTAG', group: 'Load' },
-  { key: 'btagMW', label: 'BTAG', group: 'Load' },
-  { key: 'cgtMW', label: 'CGT', group: 'Load' },
-  { key: 'caiMW', label: 'CAI', group: 'Load' },
-  { key: 'cebMW', label: 'CEB', group: 'Load' },
-  { key: 'valcoMW', label: 'VALCO', group: 'Load' },
+  { key: 'valcoMW', label: 'VALCO' },
+  { key: 'cebMW', label: 'CEB' },
+  { key: 'nanMW', label: 'NAN' },
+  { key: 'cgtMW', label: 'CGT' },
+  { key: 'ttagMW', label: 'T-TAG' },
+  { key: 'btagMW', label: 'B-TAG' },
+  { key: 'cieMW', label: 'CIE' },
+  { key: 'caiMW', label: 'CAI' },
+  { key: 'ceetMW', label: 'CEET' },
+  { key: 'tdsMW', label: 'TDS' },
 ] as const;
 export type ExchangeKey = typeof EXCHANGE_FIELDS[number]['key'];
+
+/** A non-VRA plant whose peak readings AGS records. */
+export interface PeakStation { id?: string; name: string; category: 'hydro' | 'thermal'; sortOrder: number; isActive: boolean }
+export interface PeakStationReading { stationId: string; stationName?: string; category?: string; intervalTime: string; mW: number | null; mVar: number | null }
+export interface PeakTotalPart { name: string; category: string; entered: boolean; mW: number; mVar: number }
+export interface PeakSlotTotals {
+  intervalTime: string;
+  hydroMW: number; hydroMVar: number;
+  thermalMW: number; thermalMVar: number;
+  cieMW: number | null;
+  grandTotalMW: number; grandTotalMVar: number;
+  parts: PeakTotalPart[];
+}

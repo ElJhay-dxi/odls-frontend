@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, CircularProgress, FormControl, Grid, InputLabel, MenuItem, Paper,
-  Select, Snackbar, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, CircularProgress, FormControl, Grid, IconButton, InputLabel, MenuItem, Paper,
+  Select, Snackbar, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
-import { CheckCircle, Save, SaveAlt, ShowChart } from '@mui/icons-material';
+import { CheckCircle, Refresh, Save, SaveAlt, Settings, ShowChart } from '@mui/icons-material';
+import PeakStationsDialog from '../../components/hourly/PeakStationsDialog';
+import { PEAK_EXCHANGE_PLANT } from '../../constants/plants';
 import PageHeader from '../../components/shared/PageHeader';
 import { powerPlantApi } from '../../api/masterData/powerPlantApi';
 import { plantUnitApi } from '../../api/masterData/plantUnitApi';
@@ -11,8 +13,9 @@ import { peakPeriodApi } from '../../api/hourly/peakPeriodApi';
 import type { PowerPlant, PlantUnit } from '../../types/masterData';
 import {
   PEAK_INTERVALS, EXCHANGE_FIELDS, type ExchangeKey, type PeakPeriodExchange, type PeakPeriodInterval, type PeakPeriodReading,
+  type PeakSlotTotals, type PeakStation, type PeakStationReading,
 } from '../../types/peakPeriod';
-import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
+import { useSectionPermissions, usePlantFilter, usePermission } from '../../hooks/usePermission';
 import { useSearchDeepLink } from '../../hooks/useSearchDeepLink';
 
 const FIELDS = [
@@ -25,6 +28,8 @@ const FIELDS = [
 type FieldKey = typeof FIELDS[number]['key'];
 type UnitForm = Record<FieldKey, string>;
 type ExchangeForm = Record<ExchangeKey, string>;
+type StationForm = Record<string, { mW: string; mVar: string }>;
+const fmt = (n: number) => n.toLocaleString('en-GB', { maximumFractionDigits: 2 });
 
 const blankUnit = (): UnitForm => ({ mW: '', mVar: '', voltage: '', frequency: '', powerFactor: '' });
 const blankExchange = (): ExchangeForm =>
@@ -55,6 +60,14 @@ export default function PeakPeriodPage() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const isAgs = plantCode.toUpperCase() === PEAK_EXCHANGE_PLANT;
+  const canManageStations = usePermission('settings.peak_plants.manage');
+  const [stations, setStations] = useState<PeakStation[]>([]);
+  const [stationReadings, setStationReadings] = useState<PeakStationReading[]>([]);
+  const [stationForm, setStationForm] = useState<StationForm>({});
+  const [stationDirty, setStationDirty] = useState(false);
+  const [totals, setTotals] = useState<PeakSlotTotals[]>([]);
+  const [stationsOpen, setStationsOpen] = useState(false);
 
   useEffect(() => { powerPlantApi.getAll().then((r) => setPlants(r.data)); }, []);
   useEffect(() => { if (autoPlantCode) setPlantCode(autoPlantCode); }, [autoPlantCode]);
@@ -67,11 +80,15 @@ export default function PeakPeriodPage() {
     if (!plantCode || !logDate) { setRecords([]); setExchanges([]); return; }
     setLoading(true);
     try {
-      const [r, e] = await Promise.all([
+      const ags = plantCode.toUpperCase() === PEAK_EXCHANGE_PLANT;
+      const [r, e, st, sr, tt] = await Promise.all([
         peakPeriodApi.getAll({ plantCode, date: logDate }),
-        peakPeriodApi.getExchange(plantCode, logDate),
+        ags ? peakPeriodApi.getExchange(plantCode, logDate) : Promise.resolve({ data: [] as PeakPeriodExchange[] }),
+        ags ? peakPeriodApi.getStations() : Promise.resolve({ data: [] as PeakStation[] }),
+        ags ? peakPeriodApi.getStationReadings(logDate) : Promise.resolve({ data: [] as PeakStationReading[] }),
+        ags ? peakPeriodApi.getSystemTotals(logDate) : Promise.resolve({ data: [] as PeakSlotTotals[] }),
       ]);
-      setRecords(r.data); setExchanges(e.data);
+      setRecords(r.data); setExchanges(e.data); setStations(st.data); setStationReadings(sr.data); setTotals(tt.data);
     } catch { setError('Could not load the peak period readings.'); }
     finally { setLoading(false); }
   }, [plantCode, logDate]);
@@ -91,7 +108,17 @@ export default function PeakPeriodPage() {
     const ex = exchanges.find((e) => e.intervalTime === slot);
     setExchange(ex ? (Object.fromEntries(EXCHANGE_FIELDS.map((f) => [f.key, str(ex[f.key])])) as ExchangeForm) : blankExchange());
     setExchangeDirty(false);
-  }, [units, records, exchanges, slot, intervalFor]);
+    setStationForm(Object.fromEntries(stations.map((st) => {
+      const r = stationReadings.find((x) => x.stationId === st.id && x.intervalTime === slot);
+      return [st.id!, { mW: str(r?.mW), mVar: str(r?.mVar) }];
+    })));
+    setStationDirty(false);
+  }, [units, records, exchanges, stations, stationReadings, slot, intervalFor]);
+
+  const refreshTotals = async () => {
+    if (!isAgs) return;
+    try { setTotals((await peakPeriodApi.getSystemTotals(logDate)).data); } catch { /* keep the last totals */ }
+  };
 
   const slotDone = useMemo(() => new Set(PEAK_INTERVALS.filter((t) =>
     records.some((r) => r.intervals.some((i) => i.intervalTime === t)) || exchanges.some((e) => e.intervalTime === t))), [records, exchanges]);
@@ -113,6 +140,7 @@ export default function PeakPeriodPage() {
         }),
       });
       setRecords(res.data);
+      refreshTotals();
       setToast(codes.length === 1 ? `${units.find((u) => u.unitCode === codes[0])?.unitName ?? codes[0]} saved for ${slot}.` : `All units saved for ${slot}.`);
     } catch (e) {
       setError((e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Could not save. Please try again.');
@@ -126,18 +154,35 @@ export default function PeakPeriodPage() {
       for (const f of EXCHANGE_FIELDS) body[f.key] = num(exchange[f.key]);
       const res = await peakPeriodApi.saveExchange(body);
       setExchanges((p) => [...p.filter((e) => e.intervalTime !== slot), res.data]);
-      setToast(`Exchange and load saved for ${slot}.`);
+      refreshTotals();
+      setToast(`Exchange saved for ${slot}.`);
     } catch (e) {
       setError((e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Could not save the exchange and load figures.');
     } finally { setBusy(null); }
   };
 
+  const saveStations = async () => {
+    setBusy('stations'); setError(null);
+    try {
+      await peakPeriodApi.saveStationReadings({
+        logDate, intervalTime: slot,
+        readings: stations.map((st) => ({ stationId: st.id!, mW: num(stationForm[st.id!]?.mW ?? ''), mVar: num(stationForm[st.id!]?.mVar ?? '') })),
+      });
+      setStationReadings((await peakPeriodApi.getStationReadings(logDate)).data);
+      refreshTotals();
+      setToast(`Other plants saved for ${slot}.`);
+    } catch (e) {
+      setError((e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Could not save the other plants.');
+    } finally { setBusy(null); }
+  };
+
   const allowed = canCreate || canEdit;
+  const slotTotals = totals.find((t) => t.intervalTime === slot);
   const totalMw = units.reduce((s, u) => s + (num(forms[u.unitCode]?.mW ?? '') ?? 0), 0);
 
   return (
     <Box>
-      <PageHeader title="Peak Period Readings" subtitle="Pick a time slot, then log each unit and the exchange and load figures for it"
+      <PageHeader title="Peak Period Readings" subtitle="Pick a time slot, then log each unit's readings for it"
         breadcrumbs={[{ label: 'Hourly Readings' }, { label: 'Peak Period' }]} />
       {error && <Alert severity="error" onClose={() => setError(null)} sx={{ mb: 2 }}>{error}</Alert>}
 
@@ -227,36 +272,108 @@ export default function PeakPeriodPage() {
             })}
           </Grid>
 
-          <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, mb: 3 }}>
-            <Stack direction="row" sx={{ alignItems: 'center', mb: 1.5 }} spacing={1}>
-              <Typography sx={{ fontWeight: 700 }}>Exchange and load at {slot}</Typography>
-              <Typography variant="caption" color="text.secondary">MW</Typography>
-              <Box sx={{ flex: 1 }} />
-              {exchangeDirty && <Chip size="small" color="warning" variant="outlined" label="Not saved" />}
-            </Stack>
-            {(['Exchange', 'Load'] as const).map((group) => (
-              <Box key={group} sx={{ mb: 1.5 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                  {group === 'Exchange' ? 'Exchanges' : 'Loads'}
-                </Typography>
-                <Grid container spacing={1.5} sx={{ mt: 0.25 }}>
-                  {EXCHANGE_FIELDS.filter((f) => f.group === group).map((f) => (
-                    <Grid key={f.key} size={{ xs: 6, sm: 4, md: 2 }}>
-                      <TextField label={f.label} type="number" size="small" fullWidth value={exchange[f.key]} disabled={!allowed}
-                        onChange={(e) => { setExchange((p) => ({ ...p, [f.key]: e.target.value })); setExchangeDirty(true); }}
-                        slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">MW</Typography> } }} />
-                    </Grid>
-                  ))}
-                </Grid>
-              </Box>
-            ))}
-            {allowed && (
-              <Button variant={exchangeDirty ? 'contained' : 'outlined'} size="small" disabled={!!busy} onClick={saveExchange}
-                startIcon={busy === 'exchange' ? <CircularProgress size={14} color="inherit" /> : <Save />}>
-                Save exchange and load
-              </Button>
-            )}
-          </Paper>
+          {isAgs && (
+            <Grid container spacing={2} sx={{ mb: 3 }}>
+              <Grid size={{ xs: 12, lg: 7 }}>
+                <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, mb: 2 }}>
+                  <Stack direction="row" sx={{ alignItems: 'center', mb: 1.5 }} spacing={1}>
+                    <Typography sx={{ fontWeight: 700 }}>Exchange at {slot}</Typography>
+                    <Typography variant="caption" color="text.secondary">MW</Typography>
+                    <Box sx={{ flex: 1 }} />
+                    {exchangeDirty && <Chip size="small" color="warning" variant="outlined" label="Not saved" />}
+                  </Stack>
+                  <Grid container spacing={1.5} sx={{ mb: 1.5 }}>
+                    {EXCHANGE_FIELDS.map((f) => (
+                      <Grid key={f.key} size={{ xs: 6, sm: 4, md: 2.4 }}>
+                        <TextField label={f.label} type="number" size="small" fullWidth value={exchange[f.key]} disabled={!allowed}
+                          onChange={(e) => { setExchange((p) => ({ ...p, [f.key]: e.target.value })); setExchangeDirty(true); }}
+                          slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">MW</Typography> } }} />
+                      </Grid>
+                    ))}
+                  </Grid>
+                  {allowed && (
+                    <Button variant={exchangeDirty ? 'contained' : 'outlined'} size="small" disabled={!!busy} onClick={saveExchange}
+                      startIcon={busy === 'exchange' ? <CircularProgress size={14} color="inherit" /> : <Save />}>
+                      Save exchange
+                    </Button>
+                  )}
+                </Paper>
+
+                <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+                  <Stack direction="row" sx={{ alignItems: 'center', mb: 1.5 }} spacing={1}>
+                    <Typography sx={{ fontWeight: 700 }}>Other plants at {slot}</Typography>
+                    <Typography variant="caption" color="text.secondary">non-VRA</Typography>
+                    <Box sx={{ flex: 1 }} />
+                    {stationDirty && <Chip size="small" color="warning" variant="outlined" label="Not saved" />}
+                    {canManageStations && (
+                      <Tooltip title="Manage the list"><IconButton size="small" onClick={() => setStationsOpen(true)}><Settings fontSize="small" /></IconButton></Tooltip>
+                    )}
+                  </Stack>
+                  {stations.length === 0 ? (
+                    <Typography variant="body2" color="text.secondary">No other plants on the list yet.</Typography>
+                  ) : (
+                    <Table size="small" sx={{ mb: 1.5 }}>
+                      <TableHead><TableRow><TableCell>Plant</TableCell><TableCell>Counts as</TableCell><TableCell sx={{ width: 130 }}>MW</TableCell><TableCell sx={{ width: 130 }}>MX</TableCell></TableRow></TableHead>
+                      <TableBody>
+                        {stations.map((st) => (
+                          <TableRow key={st.id}>
+                            <TableCell sx={{ fontWeight: 600 }}>{st.name}</TableCell>
+                            <TableCell sx={{ textTransform: 'capitalize' }}>{st.category}</TableCell>
+                            {(['mW', 'mVar'] as const).map((k) => (
+                              <TableCell key={k}>
+                                <TextField type="number" size="small" value={stationForm[st.id!]?.[k] ?? ''} disabled={!allowed}
+                                  onChange={(e) => { setStationForm((p) => ({ ...p, [st.id!]: { ...(p[st.id!] ?? { mW: '', mVar: '' }), [k]: e.target.value } })); setStationDirty(true); }} />
+                              </TableCell>
+                            ))}
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                  {allowed && stations.length > 0 && (
+                    <Button variant={stationDirty ? 'contained' : 'outlined'} size="small" disabled={!!busy} onClick={saveStations}
+                      startIcon={busy === 'stations' ? <CircularProgress size={14} color="inherit" /> : <Save />}>
+                      Save other plants
+                    </Button>
+                  )}
+                </Paper>
+              </Grid>
+
+              <Grid size={{ xs: 12, lg: 5 }}>
+                <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, height: '100%' }}>
+                  <Stack direction="row" sx={{ alignItems: 'center', mb: 1.5 }} spacing={1}>
+                    <Typography sx={{ fontWeight: 700 }}>System totals at {slot}</Typography>
+                    <Box sx={{ flex: 1 }} />
+                    <Tooltip title="Refresh (other plants may have saved since)"><IconButton size="small" onClick={refreshTotals}><Refresh fontSize="small" /></IconButton></Tooltip>
+                  </Stack>
+                  <Table size="small">
+                    <TableHead><TableRow><TableCell /><TableCell align="right">MW</TableCell><TableCell align="right">MX</TableCell></TableRow></TableHead>
+                    <TableBody>
+                      <TableRow><TableCell>Total Hydro</TableCell><TableCell align="right">{fmt(slotTotals?.hydroMW ?? 0)}</TableCell><TableCell align="right">{fmt(slotTotals?.hydroMVar ?? 0)}</TableCell></TableRow>
+                      <TableRow><TableCell>Thermal</TableCell><TableCell align="right">{fmt(slotTotals?.thermalMW ?? 0)}</TableCell><TableCell align="right">{fmt(slotTotals?.thermalMVar ?? 0)}</TableCell></TableRow>
+                      <TableRow><TableCell>CIE</TableCell><TableCell align="right">{slotTotals?.cieMW != null ? fmt(slotTotals.cieMW) : ''}</TableCell><TableCell /></TableRow>
+                      <TableRow sx={{ '& td': { fontWeight: 700 } }}>
+                        <TableCell>Grand Total</TableCell><TableCell align="right">{fmt(slotTotals?.grandTotalMW ?? 0)}</TableCell><TableCell align="right">{fmt(slotTotals?.grandTotalMVar ?? 0)}</TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                    Grand Total = Total Hydro + Thermal + CIE. VRA plants come from their own peak readings; other plants are entered here.
+                  </Typography>
+                  {(slotTotals?.parts.length ?? 0) > 0 && (
+                    <Box sx={{ mt: 1.5 }}>
+                      {(slotTotals?.parts ?? []).map((p) => (
+                        <Stack key={`${p.category}-${p.name}`} direction="row" sx={{ justifyContent: 'space-between' }}>
+                          <Typography variant="caption">{p.name} <span style={{ color: '#888' }}>({p.category}{p.entered ? ', entered' : ''})</span></Typography>
+                          <Typography variant="caption">{fmt(p.mW)} MW · {fmt(p.mVar)} MX</Typography>
+                        </Stack>
+                      ))}
+                    </Box>
+                  )}
+                </Paper>
+              </Grid>
+            </Grid>
+          )}
 
           <Paper variant="outlined" sx={{ borderRadius: 2 }}>
             <Typography sx={{ fontWeight: 700, p: 2, pb: 1 }}>The day so far (MW)</Typography>
@@ -267,20 +384,25 @@ export default function PeakPeriodPage() {
                     <TableCell>Slot</TableCell>
                     {units.map((u) => <TableCell key={u.unitCode} align="right">{u.unitName}</TableCell>)}
                     <TableCell align="right" sx={{ fontWeight: 700 }}>Total</TableCell>
-                    {EXCHANGE_FIELDS.map((f) => <TableCell key={f.key} align="right">{f.label}</TableCell>)}
+                    {isAgs && <TableCell align="right">Total Hydro</TableCell>}
+                    {isAgs && <TableCell align="right" sx={{ fontWeight: 700 }}>Grand Total</TableCell>}
+                    {isAgs && EXCHANGE_FIELDS.map((f) => <TableCell key={f.key} align="right">{f.label}</TableCell>)}
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {PEAK_INTERVALS.map((t) => {
                     const mws = units.map((u) => { const i = intervalFor(u.unitCode, t); const v = i ? valueOf(i, 'mW') : undefined; return v === undefined || v === '' || v === null ? null : Number(v); });
                     const ex = exchanges.find((e) => e.intervalTime === t);
+                    const tot = totals.find((x) => x.intervalTime === t);
                     const any = mws.some((v) => v !== null) || !!ex;
                     return (
                       <TableRow key={t} hover selected={t === slot} sx={{ cursor: 'pointer', opacity: any ? 1 : 0.5 }} onClick={() => setSlot(t)}>
                         <TableCell sx={{ fontFamily: 'monospace', fontWeight: 600 }}>{t}</TableCell>
                         {mws.map((v, k) => <TableCell key={k} align="right">{v ?? ''}</TableCell>)}
                         <TableCell align="right" sx={{ fontWeight: 700 }}>{mws.some((v) => v !== null) ? mws.reduce<number>((s, v) => s + (v ?? 0), 0).toFixed(1) : ''}</TableCell>
-                        {EXCHANGE_FIELDS.map((f) => <TableCell key={f.key} align="right">{ex?.[f.key] ?? ''}</TableCell>)}
+                        {isAgs && <TableCell align="right">{tot ? fmt(tot.hydroMW) : ''}</TableCell>}
+                        {isAgs && <TableCell align="right" sx={{ fontWeight: 700 }}>{tot ? fmt(tot.grandTotalMW) : ''}</TableCell>}
+                        {isAgs && EXCHANGE_FIELDS.map((f) => <TableCell key={f.key} align="right">{ex?.[f.key] ?? ''}</TableCell>)}
                       </TableRow>
                     );
                   })}
@@ -290,6 +412,7 @@ export default function PeakPeriodPage() {
           </Paper>
         </>
       )}
+      <PeakStationsDialog open={stationsOpen} onClose={(changed) => { setStationsOpen(false); if (changed) load(); }} />
       <Snackbar open={!!toast} autoHideDuration={3000} onClose={() => setToast(null)} message={toast} />
     </Box>
   );
