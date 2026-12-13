@@ -1,5 +1,5 @@
 import axiosInstance from '../axiosInstance';
-import type { PeakPeriodReading } from '../../types/peakPeriod';
+import type { PeakPeriodReading, PeakPeriodExchange, PeakSlotUnit } from '../../types/peakPeriod';
 
 const BASE = '/peakperiodreadings';
 
@@ -31,4 +31,14 @@ export const peakPeriodApi = {
 
   deleteInterval: (id: string, intervalId: string) =>
     axiosInstance.delete(`${BASE}/${id}/intervals/${intervalId}`),
+
+  /** Saves one time slot for one unit (Save) or several (Save all). Returns the day's records for the plant. */
+  saveSlot: (data: { plantCode: string; logDate: string; intervalTime: string; units: PeakSlotUnit[] }) =>
+    axiosInstance.post<PeakPeriodReading[]>(`${BASE}/slot`, data),
+
+  getExchange: (plantCode: string, date: string) =>
+    axiosInstance.get<PeakPeriodExchange[]>(`${BASE}/exchange`, { params: { plantCode, date } }),
+
+  saveExchange: (data: PeakPeriodExchange) =>
+    axiosInstance.put<PeakPeriodExchange>(`${BASE}/exchange`, data),
 };

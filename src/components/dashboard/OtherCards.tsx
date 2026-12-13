@@ -22,6 +22,8 @@ const TABLES: Record<string, { label: string; path?: string }> = {
   HourlyExchangeGenerations: { label: 'Exchange generation', path: '/hourly/exchange-generation' },
   HourlyBusVoltages: { label: 'Bus voltages', path: '/hourly/bus-voltages' },
   HourlyBusVoltageReadings: { label: 'Bus voltages', path: '/hourly/bus-voltages' },
+  HourlyLineVoltages: { label: 'Line voltages', path: '/hourly/line-voltages' },
+  HourlyLineVoltageReadings: { label: 'Line voltages', path: '/hourly/line-voltages' },
   PeakPeriodReadings: { label: 'Peak period readings', path: '/hourly/peak-period' },
   DailyEnergyGenerationHydro: { label: 'Energy readings (hydro)', path: '/daily/energy-generation-hydro' },
   DailyEnergyGenerationThermal: { label: 'Energy readings (thermal)', path: '/daily/energy-generation-thermal' },

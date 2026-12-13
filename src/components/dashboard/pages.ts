@@ -22,6 +22,7 @@ export const DASHBOARD_PAGES: { label: string; path: string; permission: string 
   { label: "System Generation", path: '/hourly/system-conditions', permission: 'hourly.system_conditions.view' },
   { label: "Exchange Generation", path: '/hourly/exchange-generation', permission: 'hourly.exchange_generation.view' },
   { label: "Bus Voltages", path: '/hourly/bus-voltages', permission: 'hourly.bus_voltages.view' },
+  { label: "Line Voltages", path: '/hourly/line-voltages', permission: 'hourly.line_voltages.view' },
   { label: "Peak Period Readings", path: '/hourly/peak-period', permission: 'hourly.peak_period.view' },
   { label: "Hourly Extra Fields", path: '/hourly/extra-fields', permission: 'hourly.extra_fields.view' },
   { label: "Energy Readings (Hydro)", path: '/daily/energy-generation-hydro', permission: 'daily.energy_hydro.view' },

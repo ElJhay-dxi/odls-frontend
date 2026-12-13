@@ -28,4 +28,8 @@ export const hourlyHydroApi = {
 
   delete: (id: string) =>
     axiosInstance.delete(`${BASE}/${id}`),
+
+  /** The plant's frequency for the hour, if another unit already logged it. */
+  frequency: (plantCode: string, date: string, hour: number) =>
+    axiosInstance.get<{ frequency: number | null }>(`/hourlyhydroreadings/frequency`, { params: { plantCode, date, hour } }),
 };

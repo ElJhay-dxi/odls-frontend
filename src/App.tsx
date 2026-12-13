@@ -32,6 +32,7 @@ const HourlyHydroReadingPage = lazy(() => import('./pages/hourly/HourlyHydroRead
 const HourlyThermalReadingPage = lazy(() => import('./pages/hourly/HourlyThermalReadingPage'));
 const HourlySystemConditionPage = lazy(() => import('./pages/hourly/HourlySystemConditionPage'));
 const HourlyExchangeGenerationPage = lazy(() => import('./pages/hourly/HourlyExchangeGenerationPage'));
+const HourlyLineVoltagePage = lazy(() => import('./pages/hourly/HourlyLineVoltagePage'));
 const HourlyBusVoltagePage = lazy(() => import('./pages/hourly/HourlyBusVoltagePage'));
 const PeakPeriodPage = lazy(() => import('./pages/hourly/PeakPeriodPage'));
 const HourlyExtraFieldsPage = lazy(() => import('./pages/hourly/HourlyExtraFieldsPage'));
@@ -147,6 +148,7 @@ export default function App() {
                   <Route path="hourly/thermal-units" element={<G p="hourly.thermal_units.view"><HourlyThermalReadingPage /></G>} />
                   <Route path="hourly/system-conditions" element={<G p="hourly.system_conditions.view"><HourlySystemConditionPage /></G>} />
                   <Route path="hourly/exchange-generation" element={<G p="hourly.exchange_generation.view"><HourlyExchangeGenerationPage /></G>} />
+                  <Route path="hourly/line-voltages" element={<G p="hourly.line_voltages.view"><HourlyLineVoltagePage /></G>} />
                   <Route path="hourly/bus-voltages" element={<G p="hourly.bus_voltages.view"><HourlyBusVoltagePage /></G>} />
                   <Route path="hourly/peak-period" element={<G p="hourly.peak_period.view"><PeakPeriodPage /></G>} />
                   <Route path="hourly/extra-fields" element={<G p="hourly.extra_fields.view"><HourlyExtraFieldsPage /></G>} />

@@ -60,7 +60,6 @@ const SECTIONS = [
   {
     title: 'Generator', color: '#1565C0',
     fields: [
-      { key: 'frequency', label: 'Frequency', unit: 'Hz' },
       { key: 'activePowerMW', label: 'Active Power', unit: 'MW' },
       { key: 'reactivePowerMVar', label: 'Reactive Power', unit: 'MVar' },
       { key: 'voltageKV', label: 'Voltage', unit: 'kV' },
@@ -170,6 +169,16 @@ export default function HourlyHydroReadingPage() {
       setLoadingRecords(false);
     }
   }, [filterPlant, filterUnit, filterDate]);
+
+  // Frequency is logged once per plant per hour: show the value another unit already has for this hour
+  useEffect(() => {
+    if (editTarget || !form.plantCode || !form.logDate || form.logHour === '' || form.logHour === undefined) return;
+    let cancelled = false;
+    hourlyHydroApi.frequency(form.plantCode, form.logDate, Number(form.logHour)).then((r) => {
+      if (!cancelled && r.data.frequency != null) setForm((p) => ({ ...p, frequency: String(r.data.frequency) }));
+    }).catch(() => { /* optional */ });
+    return () => { cancelled = true; };
+  }, [editTarget, form.plantCode, form.logDate, form.logHour]);
 
   const setFormField = (key: FormField, value: string) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -447,6 +456,13 @@ export default function HourlyHydroReadingPage() {
                         ))}
                       </Select>
                     </FormControl>
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField label="Plant Frequency" type="number" fullWidth
+                      value={activeValue('frequency')}
+                      onChange={(e) => handleFieldChange('frequency', e.target.value)}
+                      helperText="Logged once per plant per hour. It applies to every unit."
+                      slotProps={{ input: { endAdornment: <Typography variant="caption" color="text.secondary">Hz</Typography> } }} />
                   </Grid>
                 </Grid>
               </Paper>

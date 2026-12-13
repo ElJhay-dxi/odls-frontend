@@ -67,6 +67,7 @@ const getNavItems = (bopLabel: string): NavItem[] => [
       { label: 'System Generation', icon: <BarChart />, path: '/hourly/system-conditions', permission: 'hourly.system_conditions.view', plants: [SYSTEM_GENERATION_PLANT] },
       { label: 'Exchange Generation', icon: <ElectricBolt />, path: '/hourly/exchange-generation', permission: 'hourly.exchange_generation.view' },
       { label: 'Bus Voltages', icon: <ElectricBolt />, path: '/hourly/bus-voltages', permission: 'hourly.bus_voltages.view' },
+      { label: 'Line Voltages', icon: <ElectricBolt />, path: '/hourly/line-voltages', permission: 'hourly.line_voltages.view' },
       { label: 'Peak Period Readings', icon: <BarChart />, path: '/hourly/peak-period', permission: 'hourly.peak_period.view' },
       { label: 'Hourly Extra Fields', icon: <Tune />, path: '/hourly/extra-fields', permission: 'hourly.extra_fields.view' },
     ],

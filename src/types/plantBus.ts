@@ -14,6 +14,7 @@ export interface BusVoltageReadingRow {
   busCode: string;
   busName: string;
   voltage: string | number;
+  remarks?: string | null;
 }
 
 export interface HourlyBusVoltage {

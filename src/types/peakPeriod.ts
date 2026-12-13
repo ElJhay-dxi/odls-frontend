@@ -28,3 +28,41 @@ export interface PeakPeriodReading {
   createdByEmail: string;
   intervals: PeakPeriodInterval[];
 }
+
+export interface PeakSlotUnit {
+  unitCode: string;
+  mW: number | null;
+  mVar: number | null;
+  voltage: number | null;
+  frequency: number | null;
+  powerFactor: number | null;
+}
+
+/** Exchange and load figures (MW) for one time slot. */
+export interface PeakPeriodExchange {
+  id?: string;
+  plantCode: string;
+  logDate: string;
+  intervalTime: string;
+  cieMW: number | null;
+  sonabelMW: number | null;
+  ttagMW: number | null;
+  btagMW: number | null;
+  cgtMW: number | null;
+  caiMW: number | null;
+  cebMW: number | null;
+  valcoMW: number | null;
+  updatedByName?: string;
+}
+
+export const EXCHANGE_FIELDS = [
+  { key: 'cieMW', label: 'CIE', group: 'Exchange' },
+  { key: 'sonabelMW', label: 'SONABEL', group: 'Exchange' },
+  { key: 'ttagMW', label: 'TTAG', group: 'Load' },
+  { key: 'btagMW', label: 'BTAG', group: 'Load' },
+  { key: 'cgtMW', label: 'CGT', group: 'Load' },
+  { key: 'caiMW', label: 'CAI', group: 'Load' },
+  { key: 'cebMW', label: 'CEB', group: 'Load' },
+  { key: 'valcoMW', label: 'VALCO', group: 'Load' },
+] as const;
+export type ExchangeKey = typeof EXCHANGE_FIELDS[number]['key'];
