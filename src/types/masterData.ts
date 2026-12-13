@@ -75,6 +75,8 @@ export interface PlantUnit extends AuditFields {
   manufacturer?: string | null;
   measurementUnit: string;
   hasSteamTurbine: boolean;
+  /** Energy meter multiplier: kWh = Wh difference × this (default 1000). */
+  meterMultiplier?: number;
 }
 
 export interface PlantUnitForm {
@@ -87,6 +89,8 @@ export interface PlantUnitForm {
   manufacturer?: string | null;
   measurementUnit: string;
   hasSteamTurbine: boolean;
+  /** Energy meter multiplier: kWh = Wh difference × this (default 1000). */
+  meterMultiplier?: number;
 }
 
 export interface UpdatePlantUnitForm {
@@ -98,6 +102,8 @@ export interface UpdatePlantUnitForm {
   manufacturer?: string | null;
   measurementUnit: string;
   hasSteamTurbine: boolean;
+  /** Energy meter multiplier: kWh = Wh difference × this (default 1000). */
+  meterMultiplier?: number;
 }
 
 // ─── Plant Unit System ─────────────────────────────────────────────────────────

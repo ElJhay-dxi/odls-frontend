@@ -8,7 +8,12 @@ export interface DailyReactivePower {
   logDate: string;
   previousReading: number;
   currentReading: number;
+  /** Meter difference in varh. */
   difference: number;
+  multiplier: number;
+  /** Difference × multiplier. */
+  energyKvarh: number;
+  /** Month-to-date kVarh. */
   progressiveTotal: number;
   createdOn: string;
   createdByName: string;

@@ -21,4 +21,8 @@ export const dailyEnergyGenerationHydroApi = {
 
   delete: (id: string) =>
     axiosInstance.delete(`${BASE}/${id}`),
+
+  /** Each unit's average power factor from the day's hourly readings. */
+  hourlyPowerFactors: (plantCode: string, date: string) =>
+    axiosInstance.get<{ unitCode: string; average: number; hours: number }[]>(`${BASE}/hourly-power-factor`, { params: { plantCode, date } }),
 };

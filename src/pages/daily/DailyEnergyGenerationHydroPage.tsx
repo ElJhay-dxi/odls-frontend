@@ -18,12 +18,13 @@ import { dailyEnergyGenerationHydroApi } from '../../api/daily/dailyEnergyGenera
 import { dailyReactivePowerApi } from '../../api/daily/dailyReactivePowerApi';
 import type { PowerPlant, PlantUnit } from '../../types/masterData';
 import type { DailyEnergyGenerationHydro } from '../../types/dailyEnergyGenerationHydro';
-import type { DailyReactivePower } from '../../types/dailyReactivePower';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
 import { usePlantTypeGuard } from '../../hooks/usePlantTypeGuard';
 
 interface UnitForm {
   id?: string;
+  /** Multiplier saved on the record, or the unit's from master data for a new one. */
+  multiplier?: number;
   previousReading: string;
   currentReading: string;
   averagePowerFactor: string;
@@ -41,11 +42,14 @@ const emptyUnitForm: UnitForm = {
 
 interface ReactiveUnitForm {
   id?: string;
+  multiplier?: number;
   previousReading: string;
   currentReading: string;
   progressiveTotal: string;
   difference: string;
 }
+
+const fmt = (n: number, d = 0) => n.toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
 
 const emptyReactiveUnitForm: ReactiveUnitForm = {
   previousReading: '',
@@ -58,11 +62,10 @@ interface HistoryGroup {
   logDate: string;
   records: DailyEnergyGenerationHydro[];
   unitsRecorded: number;
-  totalCurrentReading: number;
-  totalDifference: number;
+  totalKwh: number;
   totalProgressiveTotal: number;
   avgPowerFactor: number | null;
-  reactivePower: DailyReactivePower | null;
+  totalKvarh: number | null;
 }
 
 export default function DailyEnergyGenerationHydroPage() {
@@ -88,6 +91,7 @@ export default function DailyEnergyGenerationHydroPage() {
   const [reactiveUnitForms, setReactiveUnitForms] = useState<Record<string, ReactiveUnitForm>>({});
   const [unitSaveStatus, setUnitSaveStatus] = useState<Record<string, 'idle' | 'saving' | 'saved' | 'error'>>({});
   const [savedUnits, setSavedUnits] = useState<Set<string>>(new Set());
+  const [hourlyPf, setHourlyPf] = useState<Record<string, { average: number; hours: number }>>({});
 
   const [history, setHistory] = useState<HistoryGroup[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -116,7 +120,10 @@ export default function DailyEnergyGenerationHydroPage() {
       plantUnitApi.getByPlant(selectedPlant),
       dailyEnergyGenerationHydroApi.getByDate(selectedPlant, selectedDate),
       dailyReactivePowerApi.getByDate(selectedPlant, selectedDate),
-    ]).then(([unitsRes, recordsRes, reactiveRes]) => {
+      dailyEnergyGenerationHydroApi.hourlyPowerFactors(selectedPlant, selectedDate),
+    ]).then(([unitsRes, recordsRes, reactiveRes, pfRes]) => {
+      setHourlyPf(pfRes.status === 'fulfilled'
+        ? Object.fromEntries(pfRes.value.data.map((x) => [x.unitCode, { average: x.average, hours: x.hours }])) : {});
       const units = unitsRes.status === 'fulfilled' ? unitsRes.value.data : [];
       const records = recordsRes.status === 'fulfilled' ? recordsRes.value.data : [];
       const reactiveRecords = reactiveRes.status === 'fulfilled' ? reactiveRes.value.data : [];
@@ -131,6 +138,7 @@ export default function DailyEnergyGenerationHydroPage() {
         if (record) {
           forms[unit.unitCode] = {
             id: record.id,
+            multiplier: record.multiplier,
             previousReading: record.previousReading?.toString() ?? '',
             currentReading: record.currentReading?.toString() ?? '',
             averagePowerFactor: record.averagePowerFactor?.toString() ?? '',
@@ -139,17 +147,18 @@ export default function DailyEnergyGenerationHydroPage() {
           };
           saved.add(unit.unitCode);
         } else {
-          forms[unit.unitCode] = { ...emptyUnitForm };
+          forms[unit.unitCode] = { ...emptyUnitForm, multiplier: unit.meterMultiplier ?? 1000 };
         }
 
         const reactiveRecord = reactiveRecords.find((r) => r.unitCode === unit.unitCode);
         reactiveForms[unit.unitCode] = reactiveRecord ? {
           id: reactiveRecord.id,
+          multiplier: reactiveRecord.multiplier,
           previousReading: reactiveRecord.previousReading?.toString() ?? '',
           currentReading: reactiveRecord.currentReading?.toString() ?? '',
           progressiveTotal: reactiveRecord.progressiveTotal?.toString() ?? '',
           difference: reactiveRecord.difference?.toFixed(3) ?? '',
-        } : { ...emptyReactiveUnitForm };
+        } : { ...emptyReactiveUnitForm, multiplier: unit.meterMultiplier ?? 1000 };
       }
       setUnitForms(forms);
       setReactiveUnitForms(reactiveForms);
@@ -189,13 +198,15 @@ export default function DailyEnergyGenerationHydroPage() {
           logDate,
           records,
           unitsRecorded: records.length,
-          totalCurrentReading: records.reduce((s, r) => s + (r.currentReading ?? 0), 0),
-          totalDifference: records.reduce((s, r) => s + (r.difference ?? 0), 0),
+          totalKwh: records.reduce((s, r) => s + (r.energyKwh ?? 0), 0),
           totalProgressiveTotal: records.reduce((s, r) => s + (r.progressiveTotal ?? 0), 0),
           avgPowerFactor: withPowerFactor.length
             ? withPowerFactor.reduce((s, r) => s + (r.averagePowerFactor ?? 0), 0) / withPowerFactor.length
             : null,
-          reactivePower: reactivePowerList.find((r) => r.logDate.split('T')[0] === logDate) ?? null,
+          totalKvarh: (() => {
+            const rs = reactivePowerList.filter((r) => r.logDate.split('T')[0] === logDate);
+            return rs.length ? rs.reduce((s, r) => s + (r.energyKvarh ?? 0), 0) : null;
+          })(),
         };
       });
 
@@ -219,6 +230,9 @@ export default function DailyEnergyGenerationHydroPage() {
     return (curr - prev).toFixed(3);
   };
 
+  const computeKwh = (unitCode: string) => (parseFloat(computeDifference(unitCode)) || 0) * (unitForms[unitCode]?.multiplier ?? 1000);
+  const computeKvarh = (unitCode: string) => (parseFloat(computeReactiveDifference(unitCode)) || 0) * (reactiveUnitForms[unitCode]?.multiplier ?? 1000);
+
   const computeReactiveDifference = (unitCode: string) => {
     const form = reactiveUnitForms[unitCode];
     if (!form) return '';
@@ -239,6 +253,13 @@ export default function DailyEnergyGenerationHydroPage() {
     setUnitSaveStatus((prev) => ({ ...prev, [unitCode]: 'idle' }));
   };
 
+  /** The day's average PF: from the hourly readings when there are any, otherwise what was typed. */
+  const pfFor = (unitCode: string): number | null => {
+    if (hourlyPf[unitCode]) return hourlyPf[unitCode].average;
+    const v = unitForms[unitCode]?.averagePowerFactor;
+    return v ? parseFloat(v) : null;
+  };
+
   const handleSaveUnit = async (unit: PlantUnit) => {
     const energyForm = unitForms[unit.unitCode];
     const reactiveForm = reactiveUnitForms[unit.unitCode];
@@ -250,7 +271,7 @@ export default function DailyEnergyGenerationHydroPage() {
       if (energyForm.id) {
         energyRes = await dailyEnergyGenerationHydroApi.update(energyForm.id, {
           currentReading: parseFloat(energyForm.currentReading) || 0,
-          averagePowerFactor: energyForm.averagePowerFactor ? parseFloat(energyForm.averagePowerFactor) : null,
+          averagePowerFactor: pfFor(unit.unitCode),
           akosomboPeakLoadMW: peakLoadMw ? parseFloat(peakLoadMw) : null,
           akosomboPeakLoadTime: peakLoadTime || null,
         });
@@ -262,7 +283,7 @@ export default function DailyEnergyGenerationHydroPage() {
           logDate: selectedDate,
           currentReading: parseFloat(energyForm.currentReading) || 0,
           previousReading: energyForm.previousReading ? parseFloat(energyForm.previousReading) : undefined,
-          averagePowerFactor: energyForm.averagePowerFactor ? parseFloat(energyForm.averagePowerFactor) : null,
+          averagePowerFactor: pfFor(unit.unitCode),
           akosomboPeakLoadMW: peakLoadMw ? parseFloat(peakLoadMw) : null,
           akosomboPeakLoadTime: peakLoadTime || null,
         });
@@ -292,6 +313,8 @@ export default function DailyEnergyGenerationHydroPage() {
         [unit.unitCode]: {
           ...prev[unit.unitCode],
           id: energyRes.data.id,
+          multiplier: energyRes.data.multiplier,
+          averagePowerFactor: energyRes.data.averagePowerFactor?.toString() ?? '',
           progressiveTotal: energyRes.data.progressiveTotal?.toString() ?? '',
           averageLoad: energyRes.data.averageLoad?.toFixed(3) ?? '',
           previousReading: energyRes.data.previousReading?.toString() ?? '',
@@ -304,6 +327,7 @@ export default function DailyEnergyGenerationHydroPage() {
           [unit.unitCode]: {
             ...prev[unit.unitCode],
             id: reactiveRes.data.id,
+            multiplier: reactiveRes.data.multiplier,
             progressiveTotal: reactiveRes.data.progressiveTotal?.toString() ?? '',
             difference: reactiveRes.data.difference?.toFixed(3) ?? '',
             previousReading: reactiveRes.data.previousReading?.toString() ?? '',
@@ -320,20 +344,14 @@ export default function DailyEnergyGenerationHydroPage() {
   };
 
   // ── Plant summary (live, from unitForms) ─────────────────────────────────────
-  const summaryTotalCurrentReading = plantUnits.reduce((s, u) => s + (parseFloat(unitForms[u.unitCode]?.currentReading) || 0), 0);
-  const summaryTotalDifference = plantUnits.reduce((s, u) => s + (parseFloat(computeDifference(u.unitCode)) || 0), 0);
-  const summaryTotalProgressiveTotal = plantUnits.reduce((s, u) => s + (parseFloat(unitForms[u.unitCode]?.progressiveTotal ?? '') || 0), 0);
-  const powerFactorValues = plantUnits
-    .map((u) => unitForms[u.unitCode]?.averagePowerFactor)
-    .filter((v): v is string => !!v && v !== '')
-    .map(Number);
+  const summaryTotalKwh = plantUnits.reduce((s, u) => s + computeKwh(u.unitCode), 0);
+  const summaryProgressiveKwh = plantUnits.reduce((s, u) => s + (parseFloat(unitForms[u.unitCode]?.progressiveTotal ?? '') || 0), 0);
+  const powerFactorValues = plantUnits.map((u) => pfFor(u.unitCode)).filter((v): v is number => v != null && !isNaN(v));
   const summaryAvgPowerFactor = powerFactorValues.length
     ? powerFactorValues.reduce((s, v) => s + v, 0) / powerFactorValues.length
     : null;
-
-  const summaryTotalReactiveCurrentReading = plantUnits.reduce((s, u) => s + (parseFloat(reactiveUnitForms[u.unitCode]?.currentReading) || 0), 0);
-  const summaryTotalReactiveDifference = plantUnits.reduce((s, u) => s + (parseFloat(computeReactiveDifference(u.unitCode)) || 0), 0);
-  const summaryTotalReactiveProgressiveTotal = plantUnits.reduce((s, u) => s + (parseFloat(reactiveUnitForms[u.unitCode]?.progressiveTotal ?? '') || 0), 0);
+  const summaryTotalKvarh = plantUnits.reduce((s, u) => s + computeKvarh(u.unitCode), 0);
+  const summaryProgressiveKvarh = plantUnits.reduce((s, u) => s + (parseFloat(reactiveUnitForms[u.unitCode]?.progressiveTotal ?? '') || 0), 0);
 
   // ── Delete (all unit energy + reactive power records for a date) ────────────
   const handleDelete = async () => {
@@ -445,7 +463,7 @@ export default function DailyEnergyGenerationHydroPage() {
                 </Grid>
                 <Grid size={{ xs: 12, sm: 4 }}>
                   <Typography variant="caption" color="text.secondary">
-                    Peak load is recorded once per plant per day and applied to all unit records.
+                    The peak load is recorded once per day for the plant.
                   </Typography>
                 </Grid>
               </Grid>
@@ -481,82 +499,105 @@ export default function DailyEnergyGenerationHydroPage() {
 
                     <CardContent>
                       <Grid container spacing={1.5}>
-                        <Grid size={{ xs: 12 }}>
-                          <TextField label="Previous Reading (kWh)" size="small" fullWidth
+                        <Grid size={{ xs: 6 }}>
+                          <TextField label="Previous Reading (Wh)" size="small" fullWidth
                             value={form?.previousReading ?? ''}
                             disabled
                             slotProps={{ input: { readOnly: true } }}
-                            helperText="Auto-carried from previous day's current reading" />
+                            helperText="Carried from the previous day" />
                         </Grid>
-
-                        <Grid size={{ xs: 12 }}>
-                          <TextField label="Current Reading (kWh)" type="number" size="small" fullWidth
+                        <Grid size={{ xs: 6 }}>
+                          <TextField label="Current Reading (Wh)" type="number" size="small" fullWidth
                             value={form?.currentReading ?? ''}
                             onChange={(e) => handleUnitFieldChange(unit.unitCode, 'currentReading', e.target.value)}
                             disabled={!canEdit}
                             slotProps={{ htmlInput: { min: 0, step: 0.001 } }} />
                         </Grid>
-
-                        <Grid size={{ xs: 6 }}>
-                          <TextField label="Difference (kWh)" size="small" fullWidth
+                        <Grid size={{ xs: 4 }}>
+                          <TextField label="Difference (Wh)" size="small" fullWidth
                             value={computeDifference(unit.unitCode)}
-                            disabled
-                            slotProps={{ input: { readOnly: true } }} />
+                            disabled slotProps={{ input: { readOnly: true } }} />
+                        </Grid>
+                        <Grid size={{ xs: 3 }}>
+                          <TextField label="Multiplier" size="small" fullWidth
+                            value={form?.multiplier ?? ''}
+                            disabled slotProps={{ input: { readOnly: true } }} />
+                        </Grid>
+                        <Grid size={{ xs: 5 }}>
+                          <Tooltip title={`kWh = Difference × Multiplier = ${computeDifference(unit.unitCode) || 0} × ${form?.multiplier ?? 1000}`}>
+                            <TextField label="Energy (kWh)" size="small" fullWidth
+                              value={fmt(computeKwh(unit.unitCode), 2)}
+                              disabled slotProps={{ input: { readOnly: true } }} />
+                          </Tooltip>
                         </Grid>
                         <Grid size={{ xs: 6 }}>
-                          <TextField label="Progressive Total" size="small" fullWidth
-                            value={form?.progressiveTotal ?? ''}
-                            disabled
-                            slotProps={{ input: { readOnly: true } }}
-                            helperText="From server after save" />
-                        </Grid>
-
-                        <Grid size={{ xs: 6 }}>
-                          <TextField label="Avg Power Factor" type="number" size="small" fullWidth
-                            value={form?.averagePowerFactor ?? ''}
-                            onChange={(e) => handleUnitFieldChange(unit.unitCode, 'averagePowerFactor', e.target.value)}
-                            disabled={!canEdit}
-                            slotProps={{ htmlInput: { min: 0, max: 1, step: 0.001 } }} />
+                          <TextField label="Progressive Total (kWh)" size="small" fullWidth
+                            value={form?.progressiveTotal ? fmt(parseFloat(form.progressiveTotal), 2) : ''}
+                            disabled slotProps={{ input: { readOnly: true } }}
+                            helperText="This month, after save" />
                         </Grid>
                         <Grid size={{ xs: 6 }}>
                           <TextField label="Average Load (MW)" size="small" fullWidth
-                            value={form?.averageLoad ?? ''}
-                            disabled
-                            slotProps={{ input: { readOnly: true } }} />
+                            value={fmt(computeKwh(unit.unitCode) / 24 / 1000, 3)}
+                            disabled slotProps={{ input: { readOnly: true } }} />
+                        </Grid>
+                        <Grid size={{ xs: 12 }}>
+                          {hourlyPf[unit.unitCode] ? (
+                            <TextField label="Avg Power Factor" size="small" fullWidth
+                              value={hourlyPf[unit.unitCode].average.toFixed(3)}
+                              disabled slotProps={{ input: { readOnly: true } }}
+                              helperText={`Average of ${hourlyPf[unit.unitCode].hours} hourly readings`} />
+                          ) : (
+                            <TextField label="Avg Power Factor" type="number" size="small" fullWidth
+                              value={form?.averagePowerFactor ?? ''}
+                              onChange={(e) => handleUnitFieldChange(unit.unitCode, 'averagePowerFactor', e.target.value)}
+                              disabled={!canEdit}
+                              helperText="No hourly readings for this day, so enter it"
+                              slotProps={{ htmlInput: { min: 0, max: 1, step: 0.001 } }} />
+                          )}
                         </Grid>
                       </Grid>
 
                       <Divider sx={{ my: 1.5 }}>
-                        <Chip label="Reactive Power (MVArh)" size="small" variant="outlined" sx={{ fontSize: 10 }} />
+                        <Chip label="Reactive Energy" size="small" variant="outlined" sx={{ fontSize: 10 }} />
                       </Divider>
 
                       <Grid container spacing={1.5}>
-                        <Grid size={{ xs: 12 }}>
-                          <TextField label="Previous Reading (MVArh)" size="small" fullWidth
+                        <Grid size={{ xs: 6 }}>
+                          <TextField label="Previous Reading (varh)" size="small" fullWidth
                             value={reactiveUnitForms[unit.unitCode]?.previousReading ?? ''}
-                            disabled
-                            slotProps={{ input: { readOnly: true } }}
-                            helperText="Auto-carried from previous day" />
+                            disabled slotProps={{ input: { readOnly: true } }}
+                            helperText="Carried from the previous day" />
                         </Grid>
-                        <Grid size={{ xs: 12 }}>
-                          <TextField label="Current Reading (MVArh)" type="number" size="small" fullWidth
+                        <Grid size={{ xs: 6 }}>
+                          <TextField label="Current Reading (varh)" type="number" size="small" fullWidth
                             value={reactiveUnitForms[unit.unitCode]?.currentReading ?? ''}
                             onChange={(e) => handleReactiveFieldChange(unit.unitCode, 'currentReading', e.target.value)}
                             disabled={!canEdit}
                             slotProps={{ htmlInput: { min: 0, step: 0.001 } }} />
                         </Grid>
-                        <Grid size={{ xs: 6 }}>
-                          <TextField label="Difference (MVArh)" size="small" fullWidth
+                        <Grid size={{ xs: 4 }}>
+                          <TextField label="Difference (varh)" size="small" fullWidth
                             value={computeReactiveDifference(unit.unitCode)}
-                            disabled
-                            slotProps={{ input: { readOnly: true } }} />
+                            disabled slotProps={{ input: { readOnly: true } }} />
                         </Grid>
-                        <Grid size={{ xs: 6 }}>
-                          <TextField label="Progressive Total (MVArh)" size="small" fullWidth
-                            value={reactiveUnitForms[unit.unitCode]?.progressiveTotal ?? ''}
-                            disabled
-                            slotProps={{ input: { readOnly: true } }}
-                            helperText="From server after save" />
+                        <Grid size={{ xs: 3 }}>
+                          <TextField label="Multiplier" size="small" fullWidth
+                            value={reactiveUnitForms[unit.unitCode]?.multiplier ?? ''}
+                            disabled slotProps={{ input: { readOnly: true } }} />
+                        </Grid>
+                        <Grid size={{ xs: 5 }}>
+                          <Tooltip title={`kVarh = Difference × Multiplier = ${computeReactiveDifference(unit.unitCode) || 0} × ${reactiveUnitForms[unit.unitCode]?.multiplier ?? 1000}`}>
+                            <TextField label="Energy (kVarh)" size="small" fullWidth
+                              value={fmt(computeKvarh(unit.unitCode), 2)}
+                              disabled slotProps={{ input: { readOnly: true } }} />
+                          </Tooltip>
+                        </Grid>
+                        <Grid size={{ xs: 12 }}>
+                          <TextField label="Progressive Total (kVarh)" size="small" fullWidth
+                            value={reactiveUnitForms[unit.unitCode]?.progressiveTotal ? fmt(parseFloat(reactiveUnitForms[unit.unitCode].progressiveTotal), 2) : ''}
+                            disabled slotProps={{ input: { readOnly: true } }}
+                            helperText="This month, after save" />
                         </Grid>
                       </Grid>
 
@@ -587,27 +628,27 @@ export default function DailyEnergyGenerationHydroPage() {
             <CardHeader title={`Plant Summary — ${dayjs(selectedDate).format('DD MMM YYYY')}`} />
             <Divider />
             <CardContent>
+              <Typography variant="caption" color="text.secondary"
+                sx={{ display: 'block', mb: 1.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>
+                Active power
+              </Typography>
               <Grid container spacing={2}>
-                <Grid size={{ xs: 12, sm: 6, md: 2.4 }}>
-                  <Typography variant="caption" color="text.secondary">Total Current Reading</Typography>
-                  <Typography variant="h6" sx={{ fontWeight: 700 }}>{summaryTotalCurrentReading.toFixed(3)}</Typography>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <Typography variant="caption" color="text.secondary">Plant total (day)</Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 700 }}>{fmt(summaryTotalKwh, 2)} kWh</Typography>
                 </Grid>
-                <Grid size={{ xs: 12, sm: 6, md: 2.4 }}>
-                  <Typography variant="caption" color="text.secondary">Total Difference</Typography>
-                  <Typography variant="h6" sx={{ fontWeight: 700 }}>{summaryTotalDifference.toFixed(3)}</Typography>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <Typography variant="caption" color="text.secondary">Progressive total (month)</Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 700 }}>{fmt(summaryProgressiveKwh, 2)} kWh</Typography>
                 </Grid>
-                <Grid size={{ xs: 12, sm: 6, md: 2.4 }}>
-                  <Typography variant="caption" color="text.secondary">Total Progressive Total</Typography>
-                  <Typography variant="h6" sx={{ fontWeight: 700 }}>{summaryTotalProgressiveTotal.toFixed(3)}</Typography>
-                </Grid>
-                <Grid size={{ xs: 12, sm: 6, md: 2.4 }}>
-                  <Typography variant="caption" color="text.secondary">Average Power Factor</Typography>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <Typography variant="caption" color="text.secondary">Average power factor</Typography>
                   <Typography variant="h6" sx={{ fontWeight: 700 }}>
                     {summaryAvgPowerFactor != null ? summaryAvgPowerFactor.toFixed(3) : '—'}
                   </Typography>
                 </Grid>
-                <Grid size={{ xs: 12, sm: 6, md: 2.4 }}>
-                  <Typography variant="caption" color="text.secondary">Units Recorded</Typography>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <Typography variant="caption" color="text.secondary">Units recorded</Typography>
                   <Typography variant="h6" sx={{ fontWeight: 700 }}>{savedUnits.size} / {plantUnits.length}</Typography>
                 </Grid>
               </Grid>
@@ -615,20 +656,16 @@ export default function DailyEnergyGenerationHydroPage() {
               <Divider sx={{ my: 2 }} />
               <Typography variant="caption" color="text.secondary"
                 sx={{ display: 'block', mb: 1.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>
-                Reactive Power
+                Reactive power
               </Typography>
               <Grid container spacing={2}>
-                <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                  <Typography variant="caption" color="text.secondary">Total Reactive Current Reading</Typography>
-                  <Typography variant="h6" sx={{ fontWeight: 700 }}>{summaryTotalReactiveCurrentReading.toFixed(3)}</Typography>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <Typography variant="caption" color="text.secondary">Daily total</Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 700 }}>{fmt(summaryTotalKvarh, 2)} kVarh</Typography>
                 </Grid>
-                <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                  <Typography variant="caption" color="text.secondary">Total Reactive Difference</Typography>
-                  <Typography variant="h6" sx={{ fontWeight: 700 }}>{summaryTotalReactiveDifference.toFixed(3)}</Typography>
-                </Grid>
-                <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                  <Typography variant="caption" color="text.secondary">Total Reactive Progressive Total</Typography>
-                  <Typography variant="h6" sx={{ fontWeight: 700 }}>{summaryTotalReactiveProgressiveTotal.toFixed(3)}</Typography>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <Typography variant="caption" color="text.secondary">Progressive total (month)</Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 700 }}>{fmt(summaryProgressiveKvarh, 2)} kVarh</Typography>
                 </Grid>
               </Grid>
             </CardContent>
@@ -664,9 +701,9 @@ export default function DailyEnergyGenerationHydroPage() {
                       <TableRow sx={{ '& th': { backgroundColor: '#E3F2FD' } }}>
                         <TableCell>Date</TableCell>
                         <TableCell>Units Recorded</TableCell>
-                        <TableCell>Total Difference</TableCell>
-                        <TableCell>Total Progressive Total</TableCell>
-                        <TableCell>Reactive Energy (MVArh)</TableCell>
+                        <TableCell>Plant total (kWh)</TableCell>
+                        <TableCell>Progressive total (kWh)</TableCell>
+                        <TableCell>Reactive energy (kVarh)</TableCell>
                         <TableCell align="right">Actions</TableCell>
                       </TableRow>
                     </TableHead>
@@ -681,9 +718,9 @@ export default function DailyEnergyGenerationHydroPage() {
                         >
                           <TableCell><Typography variant="body2" sx={{ fontWeight: 600 }}>{dayjs(group.logDate).format('DD MMM YYYY')}</Typography></TableCell>
                           <TableCell><Typography variant="body2">{group.unitsRecorded} / {plantUnits.length}</Typography></TableCell>
-                          <TableCell><Typography variant="body2">{group.totalDifference.toFixed(1)}</Typography></TableCell>
-                          <TableCell><Typography variant="body2" sx={{ fontWeight: 600 }}>{group.totalProgressiveTotal.toFixed(1)}</Typography></TableCell>
-                          <TableCell><Typography variant="body2">{group.reactivePower ? group.reactivePower.currentReading.toFixed(1) : '—'}</Typography></TableCell>
+                          <TableCell><Typography variant="body2">{fmt(group.totalKwh, 1)}</Typography></TableCell>
+                          <TableCell><Typography variant="body2" sx={{ fontWeight: 600 }}>{fmt(group.totalProgressiveTotal, 1)}</Typography></TableCell>
+                          <TableCell><Typography variant="body2">{group.totalKvarh != null ? fmt(group.totalKvarh, 1) : '—'}</Typography></TableCell>
                           <TableCell align="right">
                             {canEdit && (
                               <Tooltip title="Load for editing">

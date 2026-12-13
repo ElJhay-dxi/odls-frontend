@@ -30,12 +30,14 @@ const emptyForm: PlantUnitForm = {
   plantCode: '', unitName: '', unitCode: '', installedCapacity: 0,
   fuelConfiguration: '', fuelType: '', manufacturer: '', measurementUnit: 'Metric',
   hasSteamTurbine: false,
+  meterMultiplier: 1000,
 };
 
 const emptyUpdateForm: UpdatePlantUnitForm = {
   unitName: '', unitCode: '', installedCapacity: 0,
   fuelConfiguration: '', fuelType: '', manufacturer: '', measurementUnit: 'Metric',
   hasSteamTurbine: false,
+  meterMultiplier: 1000,
 };
 
 export default function PlantUnitPage() {
@@ -94,6 +96,7 @@ export default function PlantUnitPage() {
       fuelConfiguration: row.fuelConfiguration, fuelType: row.fuelType,
       manufacturer: row.manufacturer, measurementUnit: row.measurementUnit,
       hasSteamTurbine: row.hasSteamTurbine,
+      meterMultiplier: row.meterMultiplier ?? 1000,
     });
     setDialogOpen(true);
   };
@@ -362,6 +365,15 @@ export default function PlantUnitPage() {
                   : setForm({ ...form, installedCapacity: Number(e.target.value) })}
                 fullWidth required
                 slotProps={{ htmlInput: { min: 0, step: 0.01 } }} />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField label="Meter Multiplier" type="number"
+                value={activeForm.meterMultiplier ?? ''}
+                onChange={(e) => editTarget
+                  ? setUpdateForm({ ...updateForm, meterMultiplier: e.target.value === '' ? undefined : Number(e.target.value) })
+                  : setForm({ ...form, meterMultiplier: e.target.value === '' ? undefined : Number(e.target.value) })}
+                fullWidth helperText="kWh = Wh difference × multiplier (same for kVarh). Default 1000."
+                slotProps={{ htmlInput: { min: 0, step: 1 } }} />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
               <TextField label="Manufacturer" value={activeForm.manufacturer || ''}

@@ -10,9 +10,16 @@ export interface DailyEnergyGenerationHydro {
   averagePowerFactor?: number;
   akosomboPeakLoadMW?: number;
   akosomboPeakLoadTime?: string; // "HH:mm:ss"
+  /** Meter difference in Wh. */
   difference: number;
+  multiplier: number;
+  /** Difference × multiplier. */
+  energyKwh: number;
+  /** Month-to-date kWh. */
   progressiveTotal: number;
+  /** MW */
   averageLoad?: number;
+  powerFactorFromHourly?: boolean;
   createdOn: string;
   createdByName: string;
   createdByEmail: string;
