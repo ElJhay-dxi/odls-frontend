@@ -20,6 +20,7 @@ import type { PowerPlant } from '../../types/masterData';
 import type { LabSampleRecord, LabSamplePoint } from '../../types/lab';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
 import { usePlantTypeGuard } from '../../hooks/usePlantTypeGuard';
+import TimeField from '../../components/shared/TimeField';
 
 const ACCENT = '#00695C';
 const STATUSES = ['Pending', 'In Progress', 'Complete'];
@@ -485,17 +486,17 @@ export default function LabSampleRecordsPage() {
               </FormControl>
             </Grid>
             <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField label="Collected At" type="time" size="small" fullWidth
+              <TimeField label="Collected At"  size="small" fullWidth
                 value={form.collectedAt} onChange={(e) => setForm((p) => ({ ...p, collectedAt: e.target.value }))}
                 slotProps={{ inputLabel: { shrink: true } }} />
             </Grid>
             <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField label="Sent To Lab At" type="time" size="small" fullWidth
+              <TimeField label="Sent To Lab At"  size="small" fullWidth
                 value={form.sentToLabAt} onChange={(e) => setForm((p) => ({ ...p, sentToLabAt: e.target.value }))}
                 slotProps={{ inputLabel: { shrink: true } }} />
             </Grid>
             <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField label="Received At" type="time" size="small" fullWidth
+              <TimeField label="Received At"  size="small" fullWidth
                 value={form.receivedAt} onChange={(e) => setForm((p) => ({ ...p, receivedAt: e.target.value }))}
                 slotProps={{ inputLabel: { shrink: true } }} />
             </Grid>

@@ -17,6 +17,7 @@ import type {
   DailyPlantLoadFactor, DailyPlantLoadFactorForm, EnergyGeneratedPreview,
 } from '../../types/dailyPlantLoadFactor';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
+import TimeField from '../../components/shared/TimeField';
 
 const emptyForm: DailyPlantLoadFactorForm = {
   plantCode: '',
@@ -280,7 +281,7 @@ export default function DailyPlantLoadFactorPage() {
                     />
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6 }}>
-                    <TextField label="Associated Time" type="time" fullWidth
+                    <TimeField label="Associated Time"  fullWidth
                       value={fv('associatedTime')}
                       onChange={(e) => setField('associatedTime', e.target.value)}
                       helperText="Time the peak occurred"

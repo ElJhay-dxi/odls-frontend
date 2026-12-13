@@ -21,6 +21,7 @@ import { DESAL_SECTIONS, type DesalField, type DesalSectionConfig, type DesalSec
 import { computeField } from './desalinationCalcs';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
 import { usePlantTypeGuard } from '../../hooks/usePlantTypeGuard';
+import TimeField from '../../components/shared/TimeField';
 
 const ACCENT = '#00695C';
 
@@ -597,7 +598,7 @@ export default function LabDesalinationPage() {
                   </Typography>
                   <Grid container spacing={2}>
                     <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                      <TextField label="Reading Time" type="time" size="small" fullWidth required
+                      <TimeField label="Reading Time"  size="small" fullWidth required
                         value={form.readingTime ?? ''}
                         onChange={(e) => updateTabField(activeTab.key, 'readingTime', e.target.value)}
                         slotProps={{ inputLabel: { shrink: true } }} />
@@ -737,7 +738,7 @@ export default function LabDesalinationPage() {
                 <Box sx={{ mb: 3 }}>
                   <Grid container spacing={2}>
                     <Grid size={{ xs: 6, md: 2 }}>
-                      <TextField label="Time" type="time" size="small" fullWidth required
+                      <TimeField label="Time"  size="small" fullWidth required
                         value={entryForm.time} onChange={(e) => handleEntryTimeChange(e.target.value)}
                         slotProps={{ inputLabel: { shrink: true } }} />
                     </Grid>

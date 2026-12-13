@@ -7,6 +7,7 @@ import { Add, DeleteOutlined, Edit } from '@mui/icons-material';
 import PageHeader from '../../components/shared/PageHeader';
 import { shiftsApi, type SaveShiftDefinition, type ShiftDefinition } from '../../api/admin/shiftsApi';
 import { loadShifts } from '../../utils/shiftConfig';
+import TimeField from '../../components/shared/TimeField';
 
 const TYPES: { value: 'hydro' | 'thermal'; label: string; hint: string }[] = [
   { value: 'hydro', label: 'Hydro plants', hint: 'Used by every hydro plant.' },
@@ -116,8 +117,8 @@ export default function ShiftSettingsPage() {
               </TextField>
               <TextField label="Shift name" size="small" value={f.name} fullWidth onChange={(e) => set({ name: e.target.value })} helperText="e.g. Morning" />
               <Stack direction="row" spacing={2}>
-                <TextField label="Starts" type="time" size="small" fullWidth value={f.startTime} onChange={(e) => set({ startTime: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
-                <TextField label="Ends" type="time" size="small" fullWidth value={f.endTime} onChange={(e) => set({ endTime: e.target.value })} slotProps={{ inputLabel: { shrink: true } }}
+                <TimeField label="Starts"  size="small" fullWidth value={f.startTime} onChange={(e) => set({ startTime: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+                <TimeField label="Ends"  size="small" fullWidth value={f.endTime} onChange={(e) => set({ endTime: e.target.value })} slotProps={{ inputLabel: { shrink: true } }}
                   helperText={crosses ? 'Ends the next day' : ' '} />
               </Stack>
               <TextField label="Order in the day" type="number" size="small" value={f.sortOrder + 1}

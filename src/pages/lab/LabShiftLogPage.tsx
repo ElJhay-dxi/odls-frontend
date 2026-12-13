@@ -20,6 +20,7 @@ import type { PowerPlant } from '../../types/masterData';
 import type { LabShiftLog, LabShiftLogEntry } from '../../types/lab';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
 import { usePlantTypeGuard } from '../../hooks/usePlantTypeGuard';
+import TimeField from '../../components/shared/TimeField';
 
 const ACCENT = '#00695C';
 
@@ -406,7 +407,7 @@ export default function LabShiftLogPage() {
 
               {canCreate && (
                 <Stack direction="row" spacing={1.5} sx={{ mb: 2.5, alignItems: 'flex-start', flexWrap: 'wrap' }} useFlexGap>
-                  <TextField label="Time" type="time" size="small" sx={{ width: 120 }}
+                  <TimeField label="Time"  size="small" sx={{ width: 120 }}
                     value={entryForm.entryTime}
                     onChange={(e) => setEntryForm((p) => ({ ...p, entryTime: e.target.value }))}
                     slotProps={{ inputLabel: { shrink: true } }} />

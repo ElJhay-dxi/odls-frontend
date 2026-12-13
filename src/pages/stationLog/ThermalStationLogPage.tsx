@@ -54,6 +54,7 @@ import type { PlantBus } from '../../types/plantBus';
 import type { SafetyDocumentType } from '../../types/safetyDocumentType';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
 import { useUser } from '../../context/UserContext';
+import TimeField from '../../components/shared/TimeField';
 
 const emptyHseEntry = (): HseEntryForm => ({
   entryDate: new Date().toISOString().split('T')[0],
@@ -2572,7 +2573,7 @@ export default function ThermalStationLogPage() {
                 <Stack spacing={1.5} sx={{ mb: 2.5 }}>
                   <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, backgroundColor: '#F8F9FA' }}>
                     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
-                      <TextField label="Time" type="time" size="small" sx={{ width: 120 }} value={entryForm.entryTime} onChange={(e) => setEntryForm((p) => ({ ...p, entryTime: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} />
+                      <TimeField label="Time"  size="small" sx={{ width: 120 }} value={entryForm.entryTime} onChange={(e) => setEntryForm((p) => ({ ...p, entryTime: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} />
                       <TextField label="Entry" size="small" fullWidth multiline maxRows={4} value={entryForm.entryText} onChange={(e) => setEntryForm((p) => ({ ...p, entryText: e.target.value }))} placeholder="Record an observation, action or event…" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleAddEntry(); } }} />
                       <Button variant="contained" size="small" sx={{ minWidth: 80, mt: 0.5 }} startIcon={addingEntry ? <CircularProgress size={14} color="inherit" /> : <Add />} onClick={handleAddEntry} disabled={addingEntry || !entryForm.entryTime || !entryForm.entryText.trim()}>{addingEntry ? '...' : 'Add'}</Button>
                     </Stack>
@@ -2593,7 +2594,7 @@ export default function ThermalStationLogPage() {
                     <IconButton size="small" onClick={() => { setShowConditionForm(false); setEditingCondition(null); setPasteMode(false); setPasteText(''); }}><ExpandLess fontSize="small" /></IconButton>
                   </Stack>
                   <Grid container spacing={2} sx={{ mb: 2 }}>
-                    <Grid size={{ xs: 12, sm: 4 }}><TextField label="Time" type="time" size="small" fullWidth required value={conditionForm.snapshotTime} onChange={(e) => setConditionForm((p) => ({ ...p, snapshotTime: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} /></Grid>
+                    <Grid size={{ xs: 12, sm: 4 }}><TimeField label="Time"  size="small" fullWidth required value={conditionForm.snapshotTime} onChange={(e) => setConditionForm((p) => ({ ...p, snapshotTime: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} /></Grid>
                     <Grid size={{ xs: 12, sm: 4 }}><TextField label="Source" size="small" fullWidth value={conditionForm.source} onChange={(e) => setConditionForm((p) => ({ ...p, source: e.target.value }))} placeholder="e.g. GRIDCo/Nyamekye" /></Grid>
                     <Grid size={{ xs: 12, sm: 4 }}><TextField label="System Voltage (kV)" type="number" size="small" fullWidth value={conditionForm.systemVoltageKv} onChange={(e) => setConditionForm((p) => ({ ...p, systemVoltageKv: e.target.value }))} slotProps={{ htmlInput: { min: 0, step: 0.1 } }} /></Grid>
                     <Grid size={{ xs: 12 }}><TextField label="Remarks" size="small" fullWidth value={conditionForm.remarks} onChange={(e) => setConditionForm((p) => ({ ...p, remarks: e.target.value }))} placeholder="e.g. All transmission lines in service except AW1K line" /></Grid>
@@ -2658,7 +2659,7 @@ export default function ThermalStationLogPage() {
                     <IconButton size="small" onClick={() => { setShowGasReadingForm(false); setEditingGasReading(null); }}><ExpandLess fontSize="small" /></IconButton>
                   </Stack>
                   <Grid container spacing={2} sx={{ mb: 2 }}>
-                    <Grid size={{ xs: 12, sm: 6 }}><TextField label="Reading Time" type="time" size="small" fullWidth required value={gasReadingForm.readingTime} onChange={(e) => setGasReadingForm((p) => ({ ...p, readingTime: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} /></Grid>
+                    <Grid size={{ xs: 12, sm: 6 }}><TimeField label="Reading Time"  size="small" fullWidth required value={gasReadingForm.readingTime} onChange={(e) => setGasReadingForm((p) => ({ ...p, readingTime: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} /></Grid>
                     <Grid size={{ xs: 12, sm: 6 }}><TextField label="Source" size="small" fullWidth value={gasReadingForm.source} onChange={(e) => setGasReadingForm((p) => ({ ...p, source: e.target.value }))} placeholder="e.g. WAGPCo/Prince Adusei" /></Grid>
                   </Grid>
                   <Typography variant="caption" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: '#E65100' }}>Terminal Readings</Typography>
@@ -2704,7 +2705,7 @@ export default function ThermalStationLogPage() {
                             {editingEntry?.id === entry.id ? (
                               <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, my: 0.5 }}>
                                 <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
-                                  <TextField label="Time" type="time" size="small" sx={{ width: 120 }} value={editEntryForm.entryTime} onChange={(e) => setEditEntryForm((p) => ({ ...p, entryTime: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} />
+                                  <TimeField label="Time"  size="small" sx={{ width: 120 }} value={editEntryForm.entryTime} onChange={(e) => setEditEntryForm((p) => ({ ...p, entryTime: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} />
                                   <TextField size="small" fullWidth multiline maxRows={6} value={editEntryForm.entryText} onChange={(e) => setEditEntryForm((p) => ({ ...p, entryText: e.target.value }))} />
                                   <Stack spacing={0.5}>
                                     <Button size="small" variant="contained" onClick={handleSaveEntry} disabled={savingEntry} startIcon={savingEntry ? <CircularProgress size={12} color="inherit" /> : <Save />}>Save</Button>
@@ -2875,7 +2876,7 @@ export default function ThermalStationLogPage() {
                           <TextField label="Date" type="date" size="small" fullWidth value={hseEntryForm.entryDate} onChange={(e) => setHseEntryForm((p) => ({ ...p, entryDate: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} />
                         </Grid>
                         <Grid size={{ xs: 6, sm: 2 }}>
-                          <TextField label="Time" type="time" size="small" fullWidth value={hseEntryForm.entryTime} onChange={(e) => setHseEntryForm((p) => ({ ...p, entryTime: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} />
+                          <TimeField label="Time"  size="small" fullWidth value={hseEntryForm.entryTime} onChange={(e) => setHseEntryForm((p) => ({ ...p, entryTime: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} />
                         </Grid>
                         <Grid size={{ xs: 12, sm: 5 }}>
                           <TextField label="Description" size="small" fullWidth value={hseEntryForm.description} onChange={(e) => setHseEntryForm((p) => ({ ...p, description: e.target.value }))} />
@@ -2908,7 +2909,7 @@ export default function ThermalStationLogPage() {
                             {editingHseEntry?.id === entry.id ? (
                               <>
                                 <TableCell><TextField size="small" type="date" value={editHseEntryForm.entryDate} onChange={(e) => setEditHseEntryForm((p) => ({ ...p, entryDate: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} /></TableCell>
-                                <TableCell><TextField size="small" type="time" value={editHseEntryForm.entryTime} onChange={(e) => setEditHseEntryForm((p) => ({ ...p, entryTime: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} /></TableCell>
+                                <TableCell><TimeField size="small"  value={editHseEntryForm.entryTime} onChange={(e) => setEditHseEntryForm((p) => ({ ...p, entryTime: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} /></TableCell>
                                 <TableCell><TextField size="small" fullWidth value={editHseEntryForm.description} onChange={(e) => setEditHseEntryForm((p) => ({ ...p, description: e.target.value }))} /></TableCell>
                                 <TableCell><TextField size="small" value={editHseEntryForm.workOrderRaised} onChange={(e) => setEditHseEntryForm((p) => ({ ...p, workOrderRaised: e.target.value }))} /></TableCell>
                                 <TableCell align="right">
@@ -2950,7 +2951,7 @@ export default function ThermalStationLogPage() {
                   {fuelOilSaveSuccess && <Alert severity="success" onClose={() => setFuelOilSaveSuccess(false)} sx={{ mb: 2 }}>Fuel oil tanks saved successfully.</Alert>}
                   {fuelOilSaveError && <Alert severity="error" onClose={() => setFuelOilSaveError(null)} sx={{ mb: 2 }}>{fuelOilSaveError}</Alert>}
                   <Stack direction="row" spacing={2} sx={{ mb: 2, alignItems: 'center' }}>
-                    <TextField label="Reading Time" type="time" size="small" sx={{ width: 150 }}
+                    <TimeField label="Reading Time"  size="small" sx={{ width: 150 }}
                       value={fuelOilReadingTime} onChange={(e) => setFuelOilReadingTime(e.target.value)}
                       disabled={!canEdit} slotProps={{ inputLabel: { shrink: true } }} />
                     <Typography variant="caption" color="text.secondary">Time this reading was taken</Typography>
@@ -3004,7 +3005,7 @@ export default function ThermalStationLogPage() {
                   {gasCondSaveSuccess && <Alert severity="success" onClose={() => setGasCondSaveSuccess(false)} sx={{ mb: 2 }}>Gas conditioning saved successfully.</Alert>}
                   {gasCondSaveError && <Alert severity="error" onClose={() => setGasCondSaveError(null)} sx={{ mb: 2 }}>{gasCondSaveError}</Alert>}
                   <Stack direction="row" spacing={2} sx={{ mb: 2, alignItems: 'center' }}>
-                    <TextField label="Reading Time" type="time" size="small" sx={{ width: 150 }}
+                    <TimeField label="Reading Time"  size="small" sx={{ width: 150 }}
                       value={gasCondReadingTime} onChange={(e) => setGasCondReadingTime(e.target.value)}
                       disabled={!canEdit} slotProps={{ inputLabel: { shrink: true } }} />
                     <Typography variant="caption" color="text.secondary">Time this reading was taken</Typography>
@@ -3062,7 +3063,7 @@ export default function ThermalStationLogPage() {
                   {waterSaveSuccess && <Alert severity="success" onClose={() => setWaterSaveSuccess(false)} sx={{ mb: 2 }}>Water treatment saved successfully.</Alert>}
                   {waterSaveError && <Alert severity="error" onClose={() => setWaterSaveError(null)} sx={{ mb: 2 }}>{waterSaveError}</Alert>}
                   <Stack direction="row" spacing={2} sx={{ mb: 2, alignItems: 'center' }}>
-                    <TextField label="Reading Time" type="time" size="small" sx={{ width: 150 }}
+                    <TimeField label="Reading Time"  size="small" sx={{ width: 150 }}
                       value={waterReadingTime} onChange={(e) => setWaterReadingTime(e.target.value)}
                       disabled={!canEdit} slotProps={{ inputLabel: { shrink: true } }} />
                     <Typography variant="caption" color="text.secondary">Time this reading was taken</Typography>
@@ -3256,7 +3257,7 @@ export default function ThermalStationLogPage() {
                       <Typography variant="body2" sx={{ fontWeight: 700, color: '#4A148C', mb: 1.5 }}>{editingOversightEntry ? 'Edit Entry' : 'New Entry'}</Typography>
                       <Grid container spacing={1.5}>
                         <Grid size={{ xs: 6, sm: 3 }}><TextField label="Date" type="date" size="small" fullWidth value={oversightForm.entryDate} onChange={(e) => setOversightForm((p) => ({ ...p, entryDate: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} /></Grid>
-                        <Grid size={{ xs: 6, sm: 3 }}><TextField label="Time" type="time" size="small" fullWidth value={oversightForm.entryTime} onChange={(e) => setOversightForm((p) => ({ ...p, entryTime: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} /></Grid>
+                        <Grid size={{ xs: 6, sm: 3 }}><TimeField label="Time"  size="small" fullWidth value={oversightForm.entryTime} onChange={(e) => setOversightForm((p) => ({ ...p, entryTime: e.target.value }))} slotProps={{ inputLabel: { shrink: true } }} /></Grid>
                         <Grid size={{ xs: 12, sm: 6 }}><TextField label="Condition / Observation" size="small" fullWidth required multiline rows={2} value={oversightForm.entryText} onChange={(e) => setOversightForm((p) => ({ ...p, entryText: e.target.value }))} /></Grid>
                       </Grid>
                       <Stack direction="row" spacing={1.5} sx={{ mt: 1.5 }}>

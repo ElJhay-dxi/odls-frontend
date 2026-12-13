@@ -17,6 +17,11 @@ import type {
   DailyUnitAvailability, DailyUnitAvailabilitySummary, SaveDailyUnitAvailabilityForm,
 } from '../../types/dailyUnitAvailability';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
+import { Tooltip } from '@mui/material';
+import { DeleteOutlined, EventNote } from '@mui/icons-material';
+import ConfirmDialog from '../../components/shared/ConfirmDialog';
+import UnitAvailabilityEventsDialog, { type UnitRef } from '../../components/daily/UnitAvailabilityEvents';
+import { unitAvailabilityEventsApi, type UnitAvailabilityDay } from '../../api/daily/unitAvailabilityEventsApi';
 
 const HEADER_COLOR = '#E3F2FD';
 
@@ -25,7 +30,7 @@ const today = new Date().toISOString().split('T')[0];
 const emptyRowForm: SaveDailyUnitAvailabilityForm = {
   serviceHours: '', runHours: '', reserveShutdownHours: '', forcedOutageHours: '',
   plannedOutageHours: '', maintenanceOutageHours: '', extendedPlannedOutageHours: '',
-  extendedMaintenanceOutageHours: '', remarks: '',
+  extendedMaintenanceOutageHours: '', successfulStarts: '', unsuccessfulStarts: '', remarks: '',
 };
 
 const HOUR_FIELDS: { key: keyof SaveDailyUnitAvailabilityForm; label: string }[] = [
@@ -48,13 +53,27 @@ const recordToForm = (rec?: DailyUnitAvailability): SaveDailyUnitAvailabilityFor
   maintenanceOutageHours: rec.maintenanceOutageHours != null ? String(rec.maintenanceOutageHours) : '',
   extendedPlannedOutageHours: rec.extendedPlannedOutageHours != null ? String(rec.extendedPlannedOutageHours) : '',
   extendedMaintenanceOutageHours: rec.extendedMaintenanceOutageHours != null ? String(rec.extendedMaintenanceOutageHours) : '',
+  successfulStarts: rec.successfulStarts != null ? String(rec.successfulStarts) : '',
+  unsuccessfulStarts: rec.unsuccessfulStarts != null ? String(rec.unsuccessfulStarts) : '',
   remarks: rec.remarks ?? '',
 } : { ...emptyRowForm };
 
 const toNum = (v: string) => v === '' ? undefined : Number(v);
 
+/** Which periods (from Fill from events) make up each card field. */
+const FIELD_SOURCES: Partial<Record<keyof SaveDailyUnitAvailabilityForm, { kind: 'service' | 'running' | 'unavailable'; categories?: string[] }>> = {
+  serviceHours: { kind: 'service' },
+  runHours: { kind: 'running' },
+  reserveShutdownHours: { kind: 'unavailable', categories: ['RSH'] },
+  forcedOutageHours: { kind: 'unavailable', categories: ['U1', 'U2', 'U3', 'SF'] },
+  plannedOutageHours: { kind: 'unavailable', categories: ['PO'] },
+  maintenanceOutageHours: { kind: 'unavailable', categories: ['MO'] },
+  extendedPlannedOutageHours: { kind: 'unavailable', categories: ['PE'] },
+  extendedMaintenanceOutageHours: { kind: 'unavailable', categories: ['ME'] },
+};
+
 export default function DailyUnitAvailabilityPage() {
-  const { canCreate, canEdit } = useSectionPermissions('daily.plant_availability');
+  const { canCreate, canEdit, canDelete } = useSectionPermissions('daily.plant_availability');
   const canSaveRow = canCreate || canEdit;
 
   const [plants, setPlants] = useState<PowerPlant[]>([]);
@@ -70,7 +89,35 @@ export default function DailyUnitAvailabilityPage() {
   const [unitForms, setUnitForms] = useState<Record<string, SaveDailyUnitAvailabilityForm>>({});
   const [savingUnits, setSavingUnits] = useState<Record<string, 'idle' | 'saving' | 'saved' | 'error'>>({});
   const [savedUnits, setSavedUnits] = useState<Set<string>>(new Set());
+  /** Units whose day was filled from events: their card is read-only (edit through Fill from events). */
+  const [eventUnits, setEventUnits] = useState<Set<string>>(new Set());
   const [savingAll, setSavingAll] = useState(false);
+
+  // Fill from events: the form for one unit, and each unit's day / month figures from its events
+  const [eventsUnit, setEventsUnit] = useState<UnitRef | null>(null);
+  const [eventDays, setEventDays] = useState<Record<string, UnitAvailabilityDay>>({});
+  const [reloadKey, setReloadKey] = useState(0);
+  useEffect(() => {
+    if (!selectedPlant || !selectedDate) { setEventDays({}); return; }
+    unitAvailabilityEventsApi.getDays(selectedPlant, selectedDate)
+      .then((r) => setEventDays(Object.fromEntries(r.data.map((d) => [d.unitCode, d]))))
+      .catch(() => setEventDays({}));
+  }, [selectedPlant, selectedDate, reloadKey]);
+  // Delete a day from the history (every unit's record for that date, with its events)
+  const [deleteDay, setDeleteDay] = useState<{ logDate: string; records: DailyUnitAvailability[] } | null>(null);
+  const [deletingDay, setDeletingDay] = useState(false);
+  const doDeleteDay = async () => {
+    if (!deleteDay) return;
+    setDeletingDay(true);
+    try {
+      await Promise.all(deleteDay.records.map((r) => dailyUnitAvailabilityApi.delete(r.id)));
+      setDeleteDay(null);
+      fetchHistory();
+      if (deleteDay.logDate === selectedDate) setReloadKey((k) => k + 1);
+    } finally { setDeletingDay(false); }
+  };
+
+  const isHydro = plants.find((p) => p.plantCode === selectedPlant)?.classificationType?.toLowerCase() === 'hydro';
 
   const [history, setHistory] = useState<DailyUnitAvailability[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -99,10 +146,11 @@ export default function DailyUnitAvailabilityPage() {
         nextForms[u.unitCode] = recordToForm(recordList.find((r) => r.unitCode === u.unitCode));
       });
       setUnitForms(nextForms);
-      setSavedUnits(new Set());
+      setSavedUnits(new Set(recordList.map((r) => r.unitCode)));
+      setEventUnits(new Set(recordList.filter((r) => r.fromEvents).map((r) => r.unitCode)));
       setSavingUnits({});
     }).finally(() => setLoadingUnits(false));
-  }, [selectedPlant, selectedDate]);
+  }, [selectedPlant, selectedDate, reloadKey]);
 
   const fetchHistory = useCallback(async () => {
     if (!selectedPlant) { setHistory([]); return; }
@@ -141,6 +189,8 @@ export default function DailyUnitAvailabilityPage() {
         maintenanceOutageHours: toNum(f.maintenanceOutageHours),
         extendedPlannedOutageHours: toNum(f.extendedPlannedOutageHours),
         extendedMaintenanceOutageHours: toNum(f.extendedMaintenanceOutageHours),
+        successfulStarts: toNum(f.successfulStarts),
+        unsuccessfulStarts: toNum(f.unsuccessfulStarts),
         remarks: f.remarks || undefined,
       });
       setSavingUnits((prev) => ({ ...prev, [unit.unitCode]: 'saved' }));
@@ -153,7 +203,7 @@ export default function DailyUnitAvailabilityPage() {
 
   const handleSaveAll = async () => {
     setSavingAll(true);
-    for (const u of units) {
+    for (const u of units.filter((x) => !eventUnits.has(x.unitCode))) {
       await handleSaveUnit(u);
     }
     setSavingAll(false);
@@ -288,24 +338,89 @@ export default function DailyUnitAvailabilityPage() {
                               <Typography variant="body2" sx={{ fontWeight: 700 }}>{u.unitName}</Typography>
                               <Chip label={u.unitCode} size="small" variant="outlined" sx={{ fontFamily: 'monospace', fontSize: 11 }} />
                             </Stack>
-                            {savedUnits.has(u.unitCode) && (
-                              <Chip label="Saved" size="small" color="success" variant="filled" icon={<CheckCircle />} />
-                            )}
+                            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                              {eventUnits.has(u.unitCode) ? (
+                                <Tooltip title="Filled from events. Edit it through Fill from events.">
+                                  <Chip label="From events" size="small" color="primary" variant="outlined" />
+                                </Tooltip>
+                              ) : savedUnits.has(u.unitCode) && (
+                                <Chip label="Saved" size="small" color="success" variant="filled" icon={<CheckCircle />} />
+                              )}
+                              {canSaveRow && (
+                                <Tooltip title="Enter the day's periods (separated/synchronised, shutdown/startup, isolation/restoration) and fill this card from them">
+                                  <Button size="small" startIcon={<EventNote />} onClick={() => setEventsUnit({ unitCode: u.unitCode, unitName: u.unitName })}>
+                                    Fill from events
+                                  </Button>
+                                </Tooltip>
+                              )}
+                            </Stack>
                           </Box>
 
                           <CardContent>
                             <Grid container spacing={1.5}>
-                              {HOUR_FIELDS.map(({ key, label }) => (
-                                <Grid key={key} size={{ xs: 6 }}>
-                                  <TextField label={label} type="number" size="small" fullWidth
-                                    value={f[key]}
-                                    onChange={(e) => setUnitField(u.unitCode, key, e.target.value)}
-                                    slotProps={{ htmlInput: { min: 0, step: 0.5 } }} />
-                                </Grid>
-                              ))}
+                              {HOUR_FIELDS.map(({ key, label }) => {
+                                // Periods behind this field, in time order, when the card was filled from events
+                                const src = FIELD_SOURCES[key];
+                                const periods = eventUnits.has(u.unitCode) && src
+                                  ? (eventDays[u.unitCode]?.events ?? [])
+                                    .filter((ev) => ev.kind === src.kind && (!src.categories || src.categories.includes(ev.category ?? '')))
+                                    .sort((a, b) => a.start.localeCompare(b.start))
+                                  : [];
+                                const tip = periods.length === 0 ? '' : (
+                                  <Box>
+                                    {periods.map((ev, k) => (
+                                      <Typography key={k} variant="caption" sx={{ display: 'block' }}>
+                                        {ev.start}–{ev.end === '00:00' ? '24:00' : ev.end} ({(ev.hours ?? 0).toFixed(2)} h)
+                                        {src?.categories && src.categories.length > 1 && ev.category ? ` ${ev.category}` : ''}
+                                        {ev.activity ? `: ${ev.activity}` : ''}
+                                      </Typography>
+                                    ))}
+                                  </Box>
+                                );
+                                return (
+                                  <Grid key={key} size={{ xs: 6 }}>
+                                    <Tooltip title={tip} placement="top" arrow>
+                                      <Box>
+                                        <TextField label={label} type="number" size="small" fullWidth
+                                          value={f[key]} disabled={eventUnits.has(u.unitCode)}
+                                          onChange={(e) => setUnitField(u.unitCode, key, e.target.value)}
+                                          slotProps={{ htmlInput: { min: 0, step: 'any', title: '' } }} />
+                                      </Box>
+                                    </Tooltip>
+                                  </Grid>
+                                );
+                              })}
+                              <Grid size={{ xs: 6 }}>
+                                <TextField label="Successful Starts" type="number" size="small" fullWidth
+                                  value={f.successfulStarts} disabled={eventUnits.has(u.unitCode)}
+                                  onChange={(e) => setUnitField(u.unitCode, 'successfulStarts', e.target.value)}
+                                  slotProps={{ htmlInput: { min: 0, step: 1 } }} />
+                              </Grid>
+                              <Grid size={{ xs: 6 }}>
+                                <TextField label="Unsuccessful Starts" type="number" size="small" fullWidth
+                                  value={f.unsuccessfulStarts} disabled={eventUnits.has(u.unitCode)}
+                                  onChange={(e) => setUnitField(u.unitCode, 'unsuccessfulStarts', e.target.value)}
+                                  slotProps={{ htmlInput: { min: 0, step: 1 } }} />
+                              </Grid>
+                              <Grid size={{ xs: 12 }}>
+                                {(() => {
+                                  const d = eventDays[u.unitCode];
+                                  if (!d) return null;
+                                  return (
+                                    <Tooltip title={`MTBF = ${isHydro ? 'SH' : 'RH'} this month ÷ MO and forced outages (U1, U2, U3, SF) entered through Fill from events. PO, PE and OMC are left out.`}>
+                                      <Box>
+                                        <Typography variant="caption" color="text.secondary">MTBF this month</Typography>
+                                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                          {d.monthMtbf != null ? `${d.monthMtbf.toFixed(1)} h (${d.monthFailures} failure${d.monthFailures === 1 ? '' : 's'})` : 'No failures'}
+                                        </Typography>
+                                      </Box>
+                                    </Tooltip>
+                                  );
+                                })()}
+                              </Grid>
                               <Grid size={{ xs: 12 }}>
                                 <TextField label="Remarks" size="small" fullWidth multiline maxRows={2}
-                                  value={f.remarks}
+                                  value={f.remarks} disabled={eventUnits.has(u.unitCode)}
                                   onChange={(e) => setUnitField(u.unitCode, 'remarks', e.target.value)} />
                               </Grid>
                             </Grid>
@@ -313,7 +428,7 @@ export default function DailyUnitAvailabilityPage() {
                             {status === 'error' && (
                               <Alert severity="error" sx={{ mt: 1.5, py: 0 }}>Failed to save.</Alert>
                             )}
-                            {canSaveRow && (
+                            {canSaveRow && !eventUnits.has(u.unitCode) && (
                               <Button
                                 size="small"
                                 variant="contained"
@@ -412,6 +527,7 @@ export default function DailyUnitAvailabilityPage() {
                           <TableCell>Total Run Hrs</TableCell>
                           <TableCell>Total Forced Outage</TableCell>
                           <TableCell>Total Planned Outage</TableCell>
+                          {canDelete && <TableCell align="right" />}
                         </TableRow>
                       </TableHead>
                       <TableBody>
@@ -424,6 +540,15 @@ export default function DailyUnitAvailabilityPage() {
                             <TableCell>{g.totalRunHours.toFixed(1)}</TableCell>
                             <TableCell>{g.totalForcedOutageHours.toFixed(1)}</TableCell>
                             <TableCell>{(g.totalPlannedOutageHours + g.totalExtendedPlannedOutageHours).toFixed(1)}</TableCell>
+                            {canDelete && (
+                              <TableCell align="right">
+                                <Tooltip title="Delete this day">
+                                  <IconButton size="small" color="error" onClick={(e) => { e.stopPropagation(); setDeleteDay({ logDate: g.logDate, records: g.records }); }}>
+                                    <DeleteOutlined fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                              </TableCell>
+                            )}
                           </TableRow>
                         ))}
                       </TableBody>
@@ -435,6 +560,12 @@ export default function DailyUnitAvailabilityPage() {
           </Card>
         </>
       )}
+      <ConfirmDialog open={!!deleteDay} title="Delete availability"
+        message={`Delete the availability of every unit at ${selectedPlant} on ${deleteDay?.logDate}, including any periods entered through Fill from events?`}
+        confirmLabel="Delete" loading={deletingDay} onConfirm={doDeleteDay} onCancel={() => setDeleteDay(null)} />
+      <UnitAvailabilityEventsDialog plantCode={selectedPlant} date={selectedDate} unit={eventsUnit}
+        fromEvents={!!eventsUnit && eventUnits.has(eventsUnit.unitCode)}
+        onClose={(saved) => { setEventsUnit(null); if (saved) { setReloadKey((k) => k + 1); fetchHistory(); } }} />
     </Box>
   );
 }

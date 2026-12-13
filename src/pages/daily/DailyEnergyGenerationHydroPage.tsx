@@ -20,6 +20,7 @@ import type { PowerPlant, PlantUnit } from '../../types/masterData';
 import type { DailyEnergyGenerationHydro } from '../../types/dailyEnergyGenerationHydro';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
 import { usePlantTypeGuard } from '../../hooks/usePlantTypeGuard';
+import TimeField from '../../components/shared/TimeField';
 
 interface UnitForm {
   id?: string;
@@ -456,7 +457,7 @@ export default function DailyEnergyGenerationHydroPage() {
                     disabled={!canEdit} />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 4 }}>
-                  <TextField label="Peak Load Time" type="time" size="small" fullWidth
+                  <TimeField label="Peak Load Time"  size="small" fullWidth
                     value={peakLoadTime} onChange={(e) => setPeakLoadTime(e.target.value)}
                     slotProps={{ inputLabel: { shrink: true } }}
                     disabled={!canEdit} />

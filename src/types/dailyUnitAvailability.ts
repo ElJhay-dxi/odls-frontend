@@ -13,6 +13,9 @@ export interface DailyUnitAvailability {
   maintenanceOutageHours?: number;
   extendedPlannedOutageHours?: number;
   extendedMaintenanceOutageHours?: number;
+  successfulStarts?: number | null;
+  unsuccessfulStarts?: number | null;
+  fromEvents?: boolean;
   remarks?: string;
   createdByName: string;
   createdOn: string;
@@ -42,5 +45,7 @@ export interface SaveDailyUnitAvailabilityForm {
   maintenanceOutageHours: string;
   extendedPlannedOutageHours: string;
   extendedMaintenanceOutageHours: string;
+  successfulStarts: string;
+  unsuccessfulStarts: string;
   remarks: string;
 }

@@ -18,6 +18,7 @@ import type { PowerPlant } from '../../types/masterData';
 import type { LabCoolingWaterReading } from '../../types/lab';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
 import { usePlantTypeGuard } from '../../hooks/usePlantTypeGuard';
+import TimeField from '../../components/shared/TimeField';
 
 const ACCENT = '#00695C';
 
@@ -361,7 +362,7 @@ export default function LabCoolingWaterPage() {
           {saveError && <Alert severity="error" onClose={() => setSaveError(null)} sx={{ mb: 2 }}>{saveError}</Alert>}
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField label="Reading Time" type="time" size="small" fullWidth
+              <TimeField label="Reading Time"  size="small" fullWidth
                 value={form.readingTime} onChange={(e) => setForm((p) => ({ ...p, readingTime: e.target.value }))}
                 slotProps={{ inputLabel: { shrink: true } }} />
             </Grid>

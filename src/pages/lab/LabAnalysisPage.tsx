@@ -25,6 +25,7 @@ import type {
 } from '../../types/lab';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
 import { usePlantTypeGuard } from '../../hooks/usePlantTypeGuard';
+import TimeField from '../../components/shared/TimeField';
 
 const ACCENT = '#00695C';
 
@@ -574,7 +575,7 @@ export default function LabAnalysisPage() {
                   <Chip label={form.sampleType} size="small" variant="outlined" />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6 }}>
-                  <TextField label="Analysis Time" type="time" size="small" fullWidth
+                  <TimeField label="Analysis Time"  size="small" fullWidth
                     value={form.analysisTime} onChange={(e) => setForm((p) => ({ ...p, analysisTime: e.target.value }))}
                     slotProps={{ inputLabel: { shrink: true } }} />
                 </Grid>

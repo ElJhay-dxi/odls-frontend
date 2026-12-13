@@ -17,6 +17,7 @@ import { getShiftOptions, useShiftSettings } from '../../utils/shiftConfig';
 import type { PowerPlant } from '../../types/masterData';
 import type { ShiftLog, CreateShiftLogForm, UpdateShiftLogForm } from '../../types/shiftLog';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
+import TimeField from '../../components/shared/TimeField';
 
 const emptyForm: CreateShiftLogForm = {
   plantCode: '',
@@ -332,7 +333,7 @@ export default function ShiftLogPage() {
                     </FormControl>
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6 }}>
-                    <TextField label="Handover Time" type="time" fullWidth required
+                    <TimeField label="Handover Time"  fullWidth required
                       value={editTarget ? updateForm.handoverTime : form.handoverTime}
                       onChange={(e) => editTarget
                         ? setUpdateForm((prev) => ({ ...prev, handoverTime: e.target.value }))

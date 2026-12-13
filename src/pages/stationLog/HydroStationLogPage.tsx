@@ -44,6 +44,7 @@ import type { SafetyDocumentType } from '../../types/safetyDocumentType';
 import type { ShiftLog } from '../../types/shiftLog';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
 import { useUser } from '../../context/UserContext';
+import TimeField from '../../components/shared/TimeField';
 
 const emptyEntry = (): CreateHydroStationLogEntryForm => ({
   entryTime: new Date().toTimeString().slice(0, 5),
@@ -1268,7 +1269,7 @@ export default function HydroStationLogPage() {
                   {/* Regular entry bar */}
                   <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, backgroundColor: '#F8F9FA' }}>
                     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
-                      <TextField label="Time" type="time" size="small" sx={{ width: 120 }}
+                      <TimeField label="Time"  size="small" sx={{ width: 120 }}
                         value={entryForm.entryTime}
                         onChange={(e) => setEntryForm((prev) => ({ ...prev, entryTime: e.target.value }))}
                         slotProps={{ inputLabel: { shrink: true } }} />
@@ -1311,7 +1312,7 @@ export default function HydroStationLogPage() {
                   </Stack>
                   <Grid container spacing={2} sx={{ mb: 2 }}>
                     <Grid size={{ xs: 12, sm: 4 }}>
-                      <TextField label="Time" type="time" size="small" fullWidth required
+                      <TimeField label="Time"  size="small" fullWidth required
                         value={conditionForm.snapshotTime}
                         onChange={(e) => setConditionForm((prev) => ({ ...prev, snapshotTime: e.target.value }))}
                         slotProps={{ inputLabel: { shrink: true } }} />
@@ -1466,7 +1467,7 @@ export default function HydroStationLogPage() {
                           {editingEntry?.id === entry.id ? (
                             <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, my: 0.5 }}>
                               <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
-                                <TextField label="Time" type="time" size="small" sx={{ width: 120 }}
+                                <TimeField label="Time"  size="small" sx={{ width: 120 }}
                                   value={editEntryForm.entryTime}
                                   onChange={(e) => setEditEntryForm((prev) => ({ ...prev, entryTime: e.target.value }))}
                                   slotProps={{ inputLabel: { shrink: true } }} />
