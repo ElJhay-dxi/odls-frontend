@@ -18,6 +18,7 @@ import type {
 } from '../../types/dailyPlantLoadFactor';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
 import TimeField from '../../components/shared/TimeField';
+import LoadFactorPreview from '../../components/daily/LoadFactorPreview';
 
 const emptyForm: DailyPlantLoadFactorForm = {
   plantCode: '',
@@ -431,6 +432,8 @@ export default function DailyPlantLoadFactorPage() {
           </Card>
         </Grid>
       </Grid>
+
+      <LoadFactorPreview plants={availablePlants} initialPlant={autoPlantCode ?? undefined} />
 
       <ConfirmDialog
         open={!!deleteTarget}
