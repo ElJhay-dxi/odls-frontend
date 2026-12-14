@@ -45,6 +45,8 @@ import type { ShiftLog } from '../../types/shiftLog';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
 import { useUser } from '../../context/UserContext';
 import TimeField from '../../components/shared/TimeField';
+import { parseConditionPaste } from '../../utils/conditionPaste';
+import ExcelUploadButton from '../../components/shared/ExcelUploadButton';
 
 const emptyEntry = (): CreateHydroStationLogEntryForm => ({
   entryTime: new Date().toTimeString().slice(0, 5),
@@ -628,7 +630,7 @@ export default function HydroStationLogPage() {
       rows: c.rows.map((r) => ({
         plantCode: r.plantCode,
         plantName: r.plantName,
-        numberOfUnits: r.numberOfUnits?.toString() ?? '',
+        numberOfUnits: r.numberOfUnits?.toString() ?? r.unitsText ?? '',
         totalLoadMw: r.totalLoadMw?.toString() ?? '',
         sortOrder: r.sortOrder,
       })),
@@ -636,81 +638,10 @@ export default function HydroStationLogPage() {
     setShowConditionForm(true);
   };
 
+  /** Reads the pasted SCC condition sheet: every station, plus the time and system voltage. */
   const parsePasteText = (text: string) => {
-    const lines = text.trim().split('\n').filter((l) => l.trim());
-    const parsed: { plantName: string; numberOfUnits: string; totalLoadMw: string }[] = [];
-
-    for (const line of lines) {
-      // Tab-separated (Excel copy) or multiple spaces
-      const parts = line.split(/\t|  +/).map((p) => p.trim()).filter(Boolean);
-      if (parts.length < 2) continue;
-      const plantName = parts[0];
-      // Skip header rows
-      if (/^(station|plant|number|units|load)/i.test(plantName)) continue;
-      // Units: second column — treat non-numeric (*** G1 G4 etc.) as blank
-      const rawUnits = parts[1] ?? '';
-      const numberOfUnits = /^\d+$/.test(rawUnits) ? rawUnits : '';
-      // Load: third column
-      const rawLoad = parts[2] ?? '';
-      const totalLoadMw = /^\d+(\.\d+)?$/.test(rawLoad) ? rawLoad : '';
-      if (plantName) parsed.push({ plantName, numberOfUnits, totalLoadMw });
-    }
-
-    // Fuzzy match paste station name against registered plants
-    const fuzzyMatch = (pasteName: string) => {
-      const lower = pasteName.toLowerCase();
-
-      // 1. Extract station code from brackets e.g. "(KT67)" "(BU54)" "(AT91)"
-      // This is the most reliable match — codes are unique
-      const codeMatch = pasteName.match(/\(([A-Z]{2}\d{2,})\)/i);
-      if (codeMatch) {
-        const code = codeMatch[1].toUpperCase();
-        const byCode = allPlants.find((pl) =>
-          pl.plantCode.toUpperCase() === code ||
-          pl.plantCode.toUpperCase().includes(code) ||
-          code.includes(pl.plantCode.toUpperCase())
-        );
-        if (byCode) return byCode;
-      }
-
-      // 2. Exact plant name match (case insensitive)
-      const byExact = allPlants.find((pl) =>
-        pl.plantName.toLowerCase() === lower
-      );
-      if (byExact) return byExact;
-
-      // 3. Paste name starts with plant name (e.g. "AKOSOMBO" matches "Akosombo Power Station")
-      const byPrefix = allPlants.find((pl) => {
-        const plLower = pl.plantName.toLowerCase();
-        // Only match if the paste name is the beginning of the plant name or vice versa
-        // and the matching portion is at least 5 chars to avoid false positives
-        return (lower.length >= 5 && plLower.startsWith(lower)) ||
-               (plLower.length >= 5 && lower.startsWith(plLower));
-      });
-      if (byPrefix) return byPrefix;
-
-      return null;
-    };
-
-    // Match and deduplicate — each registered plant can only appear once
-    const usedPlantCodes = new Set<string>();
-    const rows = parsed
-      .map((p) => ({ match: fuzzyMatch(p.plantName), p }))
-      .filter(({ match }) => {
-        if (!match) return false;
-        if (usedPlantCodes.has(match.plantCode)) return false;
-        usedPlantCodes.add(match.plantCode);
-        return true;
-      })
-      .map(({ match, p }, idx) => ({
-        plantCode: match!.plantCode,
-        plantName: match!.plantName,
-        numberOfUnits: p.numberOfUnits,
-        totalLoadMw: p.totalLoadMw,
-        sortOrder: idx,
-      }));
-
-    setConditionForm((prev) => ({ ...prev, rows }));
+    const { rows, time, voltage } = parseConditionPaste(text, allPlants);
+    setConditionForm((prev) => ({ ...prev, rows, snapshotTime: time || prev.snapshotTime, systemVoltageKv: voltage || prev.systemVoltageKv }));
     setPasteMode(false);
     setPasteText('');
   };
@@ -1340,12 +1271,16 @@ export default function HydroStationLogPage() {
                       onClick={() => { setPasteMode((p) => !p); setPasteText(''); }}
                       sx={{ fontSize: 11, color: pasteMode ? 'white' : '#1B5E20', borderColor: '#1B5E20',
                         backgroundColor: pasteMode ? '#1B5E20' : 'transparent' }}>
-                      {pasteMode ? 'Cancel Paste' : '📋 Paste from Excel'}
+                      {pasteMode ? 'Cancel' : '📋 Paste or upload Excel'}
                     </Button>
                   </Stack>
 
                   {pasteMode && (
                     <Box sx={{ mb: 1.5 }}>
+                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
+                        <ExcelUploadButton onText={(t) => parsePasteText(t)} onError={(m) => setConditionError(m)} />
+                        <Typography variant="caption" color="text.secondary">or paste the cells copied from Excel below</Typography>
+                      </Stack>
                       <TextField
                         fullWidth multiline rows={6} size="small"
                         value={pasteText}
@@ -1385,26 +1320,19 @@ export default function HydroStationLogPage() {
                       {conditionForm.rows.map((row, idx) => (
                         <TableRow key={idx}>
                           <TableCell>
-                            <FormControl fullWidth size="small">
-                              <Select value={row.plantCode} displayEmpty
-                                onChange={(e) => {
-                                  const plant = allPlants.find((p) => p.plantCode === e.target.value);
-                                  updateConditionRow(idx, 'plantCode', e.target.value);
-                                  updateConditionRow(idx, 'plantName', plant?.plantName ?? e.target.value);
-                                }}>
-                                <MenuItem value="" disabled><em>Select plant…</em></MenuItem>
-                                {allPlants
-                                  .filter((p) => p.plantCode === row.plantCode || !conditionForm.rows.some((r, ri) => ri !== idx && r.plantCode === p.plantCode))
-                                  .map((p) => (
-                                    <MenuItem key={p.id} value={p.plantCode}>{p.plantName}</MenuItem>
-                                  ))}
-                              </Select>
-                            </FormControl>
+                            <Autocomplete freeSolo size="small" options={allPlants.map((p) => p.plantName)}
+                              value={row.plantName} inputValue={row.plantName}
+                              onInputChange={(_, v) => {
+                                const plant = allPlants.find((p) => p.plantName.toLowerCase() === v.trim().toLowerCase());
+                                updateConditionRow(idx, 'plantName', v);
+                                updateConditionRow(idx, 'plantCode', plant?.plantCode ?? '');
+                              }}
+                              renderInput={(params) => <TextField {...params} placeholder="Station" />} />
                           </TableCell>
                           <TableCell>
-                            <TextField size="small" type="number" fullWidth value={row.numberOfUnits}
+                            <TextField size="small" fullWidth value={row.numberOfUnits}
                               onChange={(e) => updateConditionRow(idx, 'numberOfUnits', e.target.value)}
-                              slotProps={{ htmlInput: { min: 0 } }} />
+                              placeholder="e.g. 3, G4, ***" slotProps={{ htmlInput: { maxLength: 20 } }} />
                           </TableCell>
                           <TableCell>
                             <TextField size="small" type="number" fullWidth value={row.totalLoadMw}
@@ -1592,7 +1520,7 @@ export default function HydroStationLogPage() {
                                   {cond.rows.map((row) => (
                                     <TableRow key={row.id} data-record-id={row.id}>
                                       <TableCell sx={{ fontSize: 12 }}>{row.plantName}</TableCell>
-                                      <TableCell align="center" sx={{ fontSize: 12 }}>{row.numberOfUnits ?? '—'}</TableCell>
+                                      <TableCell align="center" sx={{ fontSize: 12 }}>{row.numberOfUnits ?? row.unitsText ?? '—'}</TableCell>
                                       <TableCell align="right" sx={{ fontSize: 12 }}>{row.totalLoadMw?.toFixed(1) ?? '—'}</TableCell>
                                     </TableRow>
                                   ))}

@@ -2,6 +2,7 @@ import type { ThermalAmbientRow } from '../../types/thermalStationLog';
 import type { StationServiceRow } from '../../types/stationService';
 import type { CarryOverOptions, StationLogHistoryItem, StationLogHistoryFilters } from '../../types/stationLogCarryOver';
 import axiosInstance from '../axiosInstance';
+import { unitsForApi } from '../../utils/conditionPaste';
 import type {
   ThermalStationLog, UpdateThermalStationLogForm, CreateThermalStationLogForm,
   ThermalStationLogEntry, ThermalStationLogSafetyDoc,
@@ -131,7 +132,7 @@ export const thermalStationLogApi = {
       rows: data.rows.map((r, i) => ({
         plantCode: r.plantCode || null,
         plantName: r.plantName,
-        numberOfUnits: toNum(r.numberOfUnits),
+        ...unitsForApi(r.numberOfUnits),
         totalLoadMw: toNum(r.totalLoadMw),
         sortOrder: i,
       })),
@@ -146,7 +147,7 @@ export const thermalStationLogApi = {
       rows: data.rows.map((r, i) => ({
         plantCode: r.plantCode || null,
         plantName: r.plantName,
-        numberOfUnits: toNum(r.numberOfUnits),
+        ...unitsForApi(r.numberOfUnits),
         totalLoadMw: toNum(r.totalLoadMw),
         sortOrder: i,
       })),

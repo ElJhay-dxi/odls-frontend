@@ -29,7 +29,7 @@ export const DASHBOARD_PAGES: { label: string; path: string; permission: string 
   { label: "Energy Readings (Thermal)", path: '/daily/energy-generation-thermal', permission: 'daily.energy_thermal.view' },
   { label: "Station Energy Consumption", path: '/daily/station-energy-consumption', permission: 'daily.station_energy.view' },
   { label: "Fuel Readings", path: '/daily/fuel-readings', permission: 'daily.fuel_readings.view' },
-  { label: "SCC System Readings", path: '/daily/scc-readings', permission: 'daily.scc.view' },
+  { label: "Daily SCC", path: '/daily/scc-readings', permission: 'daily.scc.view' },
   { label: "Plant Availability", path: '/daily/unit-availability', permission: 'daily.plant_availability.view' },
   { label: "Plant Trips", path: '/daily/unit-trips', permission: 'daily.plant_trips.view' },
   { label: "Reliability Metrics", path: '/daily/plant-reliability', permission: 'daily.plant_reliability.view' },

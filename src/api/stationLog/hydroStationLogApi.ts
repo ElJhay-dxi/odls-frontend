@@ -1,6 +1,7 @@
 import type { StationServiceRow } from '../../types/stationService';
 import type { CarryOverOptions, StationLogHistoryItem, StationLogHistoryFilters } from '../../types/stationLogCarryOver';
 import axiosInstance from '../axiosInstance';
+import { unitsForApi } from '../../utils/conditionPaste';
 import type {
   HydroStationLogGenerationRow, HydroGenerationRowForm,
   HydroStationLogPermit, HydroStationLogPermitForm,
@@ -98,7 +99,7 @@ export const hydroStationLogApi = {
       rows: data.rows.map((r, idx) => ({
         plantCode: r.plantCode,
         plantName: r.plantName,
-        numberOfUnits: r.numberOfUnits !== '' ? Number(r.numberOfUnits) : null,
+        ...unitsForApi(r.numberOfUnits),
         totalLoadMw: r.totalLoadMw !== '' ? Number(r.totalLoadMw) : null,
         sortOrder: idx,
       })),
@@ -112,7 +113,7 @@ export const hydroStationLogApi = {
       rows: data.rows.map((r, idx) => ({
         plantCode: r.plantCode,
         plantName: r.plantName,
-        numberOfUnits: r.numberOfUnits !== '' ? Number(r.numberOfUnits) : null,
+        ...unitsForApi(r.numberOfUnits),
         totalLoadMw: r.totalLoadMw !== '' ? Number(r.totalLoadMw) : null,
         sortOrder: idx,
       })),

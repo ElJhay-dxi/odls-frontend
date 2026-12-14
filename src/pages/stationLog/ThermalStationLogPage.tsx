@@ -55,6 +55,8 @@ import type { SafetyDocumentType } from '../../types/safetyDocumentType';
 import { useSectionPermissions, usePlantFilter } from '../../hooks/usePermission';
 import { useUser } from '../../context/UserContext';
 import TimeField from '../../components/shared/TimeField';
+import { parseConditionPaste } from '../../utils/conditionPaste';
+import ExcelUploadButton from '../../components/shared/ExcelUploadButton';
 
 const emptyHseEntry = (): HseEntryForm => ({
   entryDate: new Date().toISOString().split('T')[0],
@@ -981,33 +983,10 @@ export default function ThermalStationLogPage() {
     finally { setDeletingSafetyDoc(false); }
   };
 
+  /** Reads the pasted SCC condition sheet: every station, plus the time and system voltage. */
   const parsePasteText = (text: string) => {
-    const lines = text.trim().split('\n').filter((l) => l.trim());
-    const parsed: { plantName: string; numberOfUnits: string; totalLoadMw: string }[] = [];
-    for (const line of lines) {
-      const parts = line.split(/\t|  +/).map((p) => p.trim()).filter(Boolean);
-      if (parts.length < 2) continue;
-      const plantName = parts[0];
-      if (/^(station|plant|number|units|load)/i.test(plantName)) continue;
-      const rawUnits = parts[1] ?? '';
-      const numberOfUnits = /^\d+$/.test(rawUnits) ? rawUnits : '';
-      const rawLoad = parts[2] ?? '';
-      const totalLoadMw = /^\d+(\.\d+)?$/.test(rawLoad) ? rawLoad : '';
-      if (plantName) parsed.push({ plantName, numberOfUnits, totalLoadMw });
-    }
-    const fuzzyMatch = (name: string) => {
-      const lower = name.toLowerCase();
-      const codeMatch = name.match(/\(([A-Z]{2}\d{2,})\)/i);
-      if (codeMatch) { const code = codeMatch[1].toUpperCase(); const byCode = allPlants.find((p) => p.plantCode.toUpperCase() === code); if (byCode) return byCode; }
-      const byExact = allPlants.find((p) => p.plantName.toLowerCase() === lower); if (byExact) return byExact;
-      const byPrefix = allPlants.find((p) => { const pl = p.plantName.toLowerCase(); return (lower.length >= 5 && pl.startsWith(lower)) || (pl.length >= 5 && lower.startsWith(pl)); });
-      return byPrefix ?? null;
-    };
-    const used = new Set<string>();
-    const rows = parsed.map((p) => ({ match: fuzzyMatch(p.plantName), p }))
-      .filter(({ match }) => { if (!match || used.has(match.plantCode)) return false; used.add(match.plantCode); return true; })
-      .map(({ match, p }, idx) => ({ plantCode: match!.plantCode, plantName: match!.plantName, numberOfUnits: p.numberOfUnits, totalLoadMw: p.totalLoadMw, sortOrder: idx }));
-    setConditionForm((prev) => ({ ...prev, rows }));
+    const { rows, time, voltage } = parseConditionPaste(text, allPlants);
+    setConditionForm((prev) => ({ ...prev, rows, snapshotTime: time || prev.snapshotTime, systemVoltageKv: voltage || prev.systemVoltageKv }));
     setPasteMode(false); setPasteText('');
   };
 
@@ -2603,11 +2582,15 @@ export default function ThermalStationLogPage() {
                     <Typography variant="caption" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: '#1B5E20' }}>Station Readings</Typography>
                     <Button size="small" variant={pasteMode ? 'contained' : 'outlined'} onClick={() => { setPasteMode((p) => !p); setPasteText(''); }}
                       sx={{ fontSize: 11, color: pasteMode ? 'white' : '#1B5E20', borderColor: '#1B5E20', backgroundColor: pasteMode ? '#1B5E20' : 'transparent' }}>
-                      {pasteMode ? 'Cancel Paste' : '📋 Paste from Excel'}
+                      {pasteMode ? 'Cancel' : '📋 Paste or upload Excel'}
                     </Button>
                   </Stack>
                   {pasteMode && (
                     <Box sx={{ mb: 1.5 }}>
+                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
+                        <ExcelUploadButton onText={(t) => parsePasteText(t)} onError={(m) => setConditionError(m)} />
+                        <Typography variant="caption" color="text.secondary">or paste the cells copied from Excel below</Typography>
+                      </Stack>
                       <TextField fullWidth multiline rows={6} size="small" value={pasteText} onChange={(e) => setPasteText(e.target.value)}
                         onPaste={(e) => { const text = e.clipboardData.getData('text'); setPasteText(text); setTimeout(() => parsePasteText(text), 50); }}
                         placeholder={'Copy the station readings table from Excel and paste here.\nExpected columns: Station Name | Units | Load (MW)'} sx={{ fontFamily: 'monospace', fontSize: 12 }} />
@@ -2623,15 +2606,12 @@ export default function ThermalStationLogPage() {
                       {conditionForm.rows.map((row, idx) => (
                         <TableRow key={idx}>
                           <TableCell>
-                            <FormControl fullWidth size="small">
-                              <Select value={row.plantCode} displayEmpty
-                                onChange={(e) => { const plant = allPlants.find((p) => p.plantCode === e.target.value); const r = [...conditionForm.rows]; r[idx] = { ...r[idx], plantCode: e.target.value, plantName: plant?.plantName ?? e.target.value }; setConditionForm((p) => ({ ...p, rows: r })); }}>
-                                <MenuItem value="" disabled><em>Select plant…</em></MenuItem>
-                                {allPlants.filter((p) => p.plantCode === row.plantCode || !conditionForm.rows.some((r, ri) => ri !== idx && r.plantCode === p.plantCode)).map((p) => <MenuItem key={p.id} value={p.plantCode}>{p.plantName}</MenuItem>)}
-                              </Select>
-                            </FormControl>
+                            <Autocomplete freeSolo size="small" options={allPlants.map((p) => p.plantName)}
+                              value={row.plantName} inputValue={row.plantName}
+                              onInputChange={(_, v) => { const plant = allPlants.find((p) => p.plantName.toLowerCase() === v.trim().toLowerCase()); setConditionForm((p) => ({ ...p, rows: p.rows.map((x, xi) => (xi === idx ? { ...x, plantName: v, plantCode: plant?.plantCode ?? '' } : x)) })); }}
+                              renderInput={(params) => <TextField {...params} placeholder="Station" />} />
                           </TableCell>
-                          <TableCell><TextField size="small" type="number" fullWidth value={row.numberOfUnits} onChange={(e) => { const r = [...conditionForm.rows]; r[idx] = { ...r[idx], numberOfUnits: e.target.value }; setConditionForm((p) => ({ ...p, rows: r })); }} slotProps={{ htmlInput: { min: 0 } }} /></TableCell>
+                          <TableCell><TextField size="small" fullWidth value={row.numberOfUnits} placeholder="e.g. 3, G4, ***" onChange={(e) => { const r = [...conditionForm.rows]; r[idx] = { ...r[idx], numberOfUnits: e.target.value }; setConditionForm((p) => ({ ...p, rows: r })); }} slotProps={{ htmlInput: { maxLength: 20 } }} /></TableCell>
                           <TableCell><TextField size="small" type="number" fullWidth value={row.totalLoadMw} onChange={(e) => { const r = [...conditionForm.rows]; r[idx] = { ...r[idx], totalLoadMw: e.target.value }; setConditionForm((p) => ({ ...p, rows: r })); }} slotProps={{ htmlInput: { min: 0, step: 0.01 } }} /></TableCell>
                           <TableCell><IconButton size="small" color="error" onClick={() => setConditionForm((p) => ({ ...p, rows: p.rows.filter((_, i) => i !== idx) }))}><Delete sx={{ fontSize: 16 }} /></IconButton></TableCell>
                         </TableRow>
@@ -2744,7 +2724,7 @@ export default function ThermalStationLogPage() {
                               {cond.systemVoltageKv && <Typography variant="caption" color="text.secondary">· {cond.systemVoltageKv}kV</Typography>}
                               <Box sx={{ flex: 1 }} />
                               <Stack direction="row" className="cond-actions" sx={{ opacity: 0, transition: 'opacity 0.15s' }} onClick={(e) => e.stopPropagation()}>
-                                {canEdit && <Tooltip title="Edit"><IconButton size="small" onClick={() => { setEditingCondition(cond); setConditionForm({ snapshotTime: cond.snapshotTime, source: cond.source ?? '', systemVoltageKv: cond.systemVoltageKv?.toString() ?? '', remarks: cond.remarks ?? '', rows: cond.rows.map((r) => ({ plantCode: r.plantCode ?? '', plantName: r.plantName, numberOfUnits: r.numberOfUnits?.toString() ?? '', totalLoadMw: r.totalLoadMw?.toString() ?? '', sortOrder: r.sortOrder })) }); setShowConditionForm(true); }}><Edit sx={{ fontSize: 14 }} /></IconButton></Tooltip>}
+                                {canEdit && <Tooltip title="Edit"><IconButton size="small" onClick={() => { setEditingCondition(cond); setConditionForm({ snapshotTime: cond.snapshotTime, source: cond.source ?? '', systemVoltageKv: cond.systemVoltageKv?.toString() ?? '', remarks: cond.remarks ?? '', rows: cond.rows.map((r) => ({ plantCode: r.plantCode ?? '', plantName: r.plantName, numberOfUnits: r.numberOfUnits?.toString() ?? r.unitsText ?? '', totalLoadMw: r.totalLoadMw?.toString() ?? '', sortOrder: r.sortOrder })) }); setShowConditionForm(true); }}><Edit sx={{ fontSize: 14 }} /></IconButton></Tooltip>}
                                 {canDelete && <Tooltip title="Delete"><IconButton size="small" color="error" onClick={() => setDeleteCondition(cond)}><Delete sx={{ fontSize: 14 }} /></IconButton></Tooltip>}
                               </Stack>
                               <IconButton size="small">{expanded ? <ExpandLess sx={{ fontSize: 16 }} /> : <ExpandMore sx={{ fontSize: 16 }} />}</IconButton>
@@ -2755,7 +2735,7 @@ export default function ThermalStationLogPage() {
                                 <Table size="small">
                                   <TableHead><TableRow sx={{ backgroundColor: '#E8F5E9' }}><TableCell sx={{ fontWeight: 700, fontSize: 12 }}>Station</TableCell><TableCell align="center" sx={{ fontWeight: 700, fontSize: 12 }}>Units</TableCell><TableCell align="right" sx={{ fontWeight: 700, fontSize: 12 }}>Load (MW)</TableCell></TableRow></TableHead>
                                   <TableBody>
-                                    {cond.rows.map((row) => (<TableRow key={row.id} data-record-id={row.id}><TableCell sx={{ fontSize: 12 }}>{row.plantName}</TableCell><TableCell align="center" sx={{ fontSize: 12 }}>{row.numberOfUnits ?? '—'}</TableCell><TableCell align="right" sx={{ fontSize: 12 }}>{row.totalLoadMw?.toFixed(1) ?? '—'}</TableCell></TableRow>))}
+                                    {cond.rows.map((row) => (<TableRow key={row.id} data-record-id={row.id}><TableCell sx={{ fontSize: 12 }}>{row.plantName}</TableCell><TableCell align="center" sx={{ fontSize: 12 }}>{row.numberOfUnits ?? row.unitsText ?? '—'}</TableCell><TableCell align="right" sx={{ fontSize: 12 }}>{row.totalLoadMw?.toFixed(1) ?? '—'}</TableCell></TableRow>))}
                                     <TableRow sx={{ backgroundColor: '#E8F5E9' }}><TableCell sx={{ fontWeight: 700, fontSize: 12 }}>Total</TableCell><TableCell align="center" sx={{ fontWeight: 700, fontSize: 12 }}>{totalUnits}</TableCell><TableCell align="right" sx={{ fontWeight: 700, fontSize: 12 }}>{totalLoad.toFixed(1)}</TableCell></TableRow>
                                   </TableBody>
                                 </Table>

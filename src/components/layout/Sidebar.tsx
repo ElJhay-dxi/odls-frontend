@@ -80,7 +80,7 @@ const getNavItems = (bopLabel: string): NavItem[] => [
       { label: 'Energy Readings (Thermal)', icon: <ElectricBolt />, path: '/daily/energy-generation-thermal', permission: 'daily.energy_thermal.view' },
       { label: 'Station Energy Consumption', icon: <Tune />, path: '/daily/station-energy-consumption', permission: 'daily.station_energy.view' },
       { label: 'Fuel Readings', icon: <OilBarrel />, path: '/daily/fuel-readings', permission: 'daily.fuel_readings.view' },
-      { label: 'SCC System Readings', icon: <Tune />, path: '/daily/scc-readings', permission: 'daily.scc.view' },
+      { label: 'Daily SCC', icon: <Tune />, path: '/daily/scc-readings', permission: 'daily.scc.view', plants: [SYSTEM_GENERATION_PLANT] },
       { label: 'Plant Availability', icon: <BarChart />, path: '/daily/unit-availability', permission: 'daily.plant_availability.view' },
       { label: 'Plant Trips', icon: <Assignment />, path: '/daily/unit-trips', permission: 'daily.plant_trips.view' },
       { label: 'Reliability Metrics', icon: <BarChart />, path: '/daily/plant-reliability', permission: 'daily.plant_reliability.view' },

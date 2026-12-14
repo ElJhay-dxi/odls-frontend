@@ -26,6 +26,8 @@ export interface ThermalStationLogConditionRow {
   plantCode?: string;
   plantName: string;
   numberOfUnits?: number | null;
+  /** Units as pasted when not a whole number (G4, ***, 25.7). */
+  unitsText?: string | null;
   totalLoadMw?: number | null;
   sortOrder: number;
 }
