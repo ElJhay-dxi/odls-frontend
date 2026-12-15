@@ -21,6 +21,10 @@ export const plantUnitSystemApi = {
   update: (id: string, data: UpdatePlantUnitSystemForm) =>
     axiosInstance.put<PlantUnitSystem>(`${BASE}/${id}`, data),
 
+  // Copies one unit's systems (and optionally sub-systems and equipment) to other units of the plant; existing codes are skipped
+  copyToUnits: (data: { plantCode: string; fromUnitCode: string; toUnitCodes: string[]; includeChildren: boolean }) =>
+    axiosInstance.post<{ units: number; systems: number; subSystems: number; equipment: number; skipped: number }>(`${BASE}/copy`, data),
+
   delete: (id: string) =>
     axiosInstance.delete(`${BASE}/${id}`),
 };

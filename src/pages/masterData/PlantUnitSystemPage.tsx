@@ -6,7 +6,7 @@ import {
   Typography, MenuItem, FormControl, InputLabel, Select,
   Grid, Divider, Stack,
 } from '@mui/material';
-import { Edit, Delete, Add, FilterList, AccountTree } from '@mui/icons-material';
+import { Edit, Delete, Add, FilterList, AccountTree, ContentCopy } from '@mui/icons-material';
 import { useEffect, useState, useCallback } from 'react';
 import PageHeader from '../../components/shared/PageHeader';
 import ConfirmDialog from '../../components/shared/ConfirmDialog';
@@ -18,6 +18,7 @@ import type {
   PowerPlant, PlantUnit,
 } from '../../types/masterData';
 import { useSectionPermissions } from '../../hooks/usePermission';
+import CopyUnitSystemsDialog from '../../components/masterData/CopyUnitSystemsDialog';
 
 const emptyForm: PlantUnitSystemForm = {
   plantCode: '', unitCode: '', systemName: '', systemCode: '',
@@ -48,6 +49,7 @@ export default function PlantUnitSystemPage() {
 
   const [deleteTarget, setDeleteTarget] = useState<PlantUnitSystem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [copyOpen, setCopyOpen] = useState(false);
 
   useEffect(() => {
     Promise.all([powerPlantApi.getAll(), plantUnitApi.getAll()])
@@ -166,6 +168,10 @@ export default function PlantUnitSystemPage() {
             {filterPlantCode && (
               <Button size="small" variant="outlined"
                 onClick={() => { setFilterPlantCode(''); setFilterUnitCode(''); }}>Clear</Button>
+            )}
+            {canCreate && (
+              <Button size="small" variant="outlined" startIcon={<ContentCopy fontSize="small" />} sx={{ ml: 'auto !important' }}
+                onClick={() => setCopyOpen(true)}>Copy to other units</Button>
             )}
           </Stack>
         </CardContent>
@@ -301,6 +307,9 @@ export default function PlantUnitSystemPage() {
           </Stack>
         </DialogActions>
       </Dialog>
+
+      <CopyUnitSystemsDialog open={copyOpen} onClose={() => setCopyOpen(false)} onDone={fetchAll}
+        plants={plants} units={units} initialPlantCode={filterPlantCode} initialUnitCode={filterUnitCode} />
 
       <ConfirmDialog
         open={!!deleteTarget}
