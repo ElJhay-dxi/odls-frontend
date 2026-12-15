@@ -366,15 +366,16 @@ export default function PlantUnitPage() {
                 fullWidth required
                 slotProps={{ htmlInput: { min: 0, step: 0.01 } }} />
             </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
+            {/* Only hydro energy and reactive readings are taken in Wh / varh and use the multiplier; thermal meters read MWh directly */}
+            {!isThermal && <Grid size={{ xs: 12, sm: 6 }}>
               <TextField label="Meter Multiplier" type="number"
                 value={activeForm.meterMultiplier ?? ''}
                 onChange={(e) => editTarget
                   ? setUpdateForm({ ...updateForm, meterMultiplier: e.target.value === '' ? undefined : Number(e.target.value) })
                   : setForm({ ...form, meterMultiplier: e.target.value === '' ? undefined : Number(e.target.value) })}
-                fullWidth helperText="kWh = Wh difference × multiplier (same for kVarh). Default 1000."
+                fullWidth helperText="Hydro only: kWh = Wh difference × multiplier (same for kVarh). Default 1000."
                 slotProps={{ htmlInput: { min: 0, step: 1 } }} />
-            </Grid>
+            </Grid>}
             <Grid size={{ xs: 12, sm: 6 }}>
               <TextField label="Manufacturer" value={activeForm.manufacturer || ''}
                 onChange={(e) => editTarget
