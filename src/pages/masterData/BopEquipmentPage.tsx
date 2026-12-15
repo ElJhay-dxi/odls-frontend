@@ -130,6 +130,9 @@ export default function BopEquipmentPage() {
     ? updateForm.equipmentName.trim() && updateForm.equipmentCode.trim()
     : form.plantCode && form.bopCode && form.equipmentName.trim() && form.equipmentCode.trim();
 
+  // Filter on whatever is chosen (the plant on its own too), not only when every level is picked
+  const shownRows = rows.filter((r) => (!filterPlantCode || (r.plantCode ?? '').toLowerCase() === filterPlantCode.toLowerCase()));
+
   return (
     <Box>
       <PageHeader title={`${bopLabel} Equipment`} subtitle={`Manage equipment within each ${bopLabel} Sub System`} breadcrumbs={[{ label: 'Master Data' }, { label: `${bopLabel} Equipment` }]} action={canCreate ? { label: `Add ${bopLabel} Equipment`, onClick: openCreate, icon: <Add /> } : undefined} />
@@ -170,7 +173,7 @@ export default function BopEquipmentPage() {
               <TableBody>
                 {loading ? (
                   <TableRow><TableCell colSpan={7} align="center" sx={{ py: 6 }}><CircularProgress size={32} /></TableCell></TableRow>
-                ) : rows.length === 0 ? (
+                ) : shownRows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} align="center" sx={{ py: 8 }}>
                       <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
@@ -180,7 +183,7 @@ export default function BopEquipmentPage() {
                       </Box>
                     </TableCell>
                   </TableRow>
-                ) : rows.map((row) => (
+                ) : shownRows.map((row) => (
                   <TableRow key={row.id} data-record-id={row.id}>
                     <TableCell><Typography variant="body2" sx={{ fontWeight: 500 }}>{row.plantName}</Typography><Typography variant="caption" color="text.secondary">{row.bopName} ({row.bopCode})</Typography></TableCell>
                     <TableCell><Typography variant="body2" sx={{ fontWeight: 500 }}>{row.systemName ?? '—'}</Typography><Typography variant="caption" color="text.secondary">{row.subsystemName ?? '—'}</Typography></TableCell>

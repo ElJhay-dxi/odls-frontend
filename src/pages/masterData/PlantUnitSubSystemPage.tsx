@@ -142,6 +142,9 @@ export default function PlantUnitSubSystemPage() {
     ? updateForm.subSystemName.trim() && updateForm.subSystemCode.trim()
     : form.plantCode && form.unitCode && form.subSystemName.trim() && form.subSystemCode.trim();
 
+  // Filter on whatever is chosen (the plant on its own too), not only when every level is picked
+  const shownRows = rows.filter((r) => (!filterPlantCode || (r.plantCode ?? '').toLowerCase() === filterPlantCode.toLowerCase()) && (!filterUnitCode || (r.unitCode ?? '').toLowerCase() === filterUnitCode.toLowerCase()) && (!filterSystemCode || (r.systemCode ?? '').toLowerCase() === filterSystemCode.toLowerCase()));
+
   return (
     <Box>
       <PageHeader
@@ -208,7 +211,7 @@ export default function PlantUnitSubSystemPage() {
               <TableBody>
                 {loading ? (
                   <TableRow><TableCell colSpan={7} align="center" sx={{ py: 6 }}><CircularProgress size={32} /></TableCell></TableRow>
-                ) : rows.length === 0 ? (
+                ) : shownRows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} align="center" sx={{ py: 8 }}>
                       <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
@@ -217,7 +220,7 @@ export default function PlantUnitSubSystemPage() {
                       </Box>
                     </TableCell>
                   </TableRow>
-                ) : rows.map((row) => (
+                ) : shownRows.map((row) => (
                   <TableRow key={row.id} data-record-id={row.id}>
                     <TableCell>
                       <Typography variant="body2" sx={{ fontWeight: 500 }}>{row.plantName}</Typography>
