@@ -36,7 +36,8 @@ import { thermalStationLogSectionsApi } from '../../api/stationLog/thermalStatio
 import { safetyDocumentTypeApi } from '../../api/masterData/safetyDocumentTypeApi';
 import { shiftLogApi } from '../../api/stationLog/shiftLogApi';
 import { appUsersApi } from '../../api/auth/userManagementApi';
-import type { PowerPlant, PlantUnit, PlantUnitEquipment, BopEquipment, BopEquipmentSearchResult } from '../../types/masterData';
+import type { PowerPlant, PlantUnit, PlantUnitEquipment, BopEquipment, BopEquipmentSearchResult, PlantLine } from '../../types/masterData';
+import { plantLineApi } from '../../api/masterData/plantLineApi';
 import type {
   ThermalStationLog, ThermalStationLogEntry, ThermalStationLogSafetyDoc,
   ThermalStationLogCondition, ThermalStationLogGasReading,
@@ -296,6 +297,7 @@ export default function ThermalStationLogPage() {
   const [safetyDocTypes, setSafetyDocTypes] = useState<SafetyDocumentType[]>([]);
   const [plantUnits, setPlantUnits] = useState<PlantUnit[]>([]);
   const [plantBuses, setPlantBuses] = useState<PlantBus[]>([]);
+  const [plantLines, setPlantLines] = useState<PlantLine[]>([]);
 
   const deepLink = useSearchDeepLink();
 
@@ -547,9 +549,11 @@ export default function ThermalStationLogPage() {
   useEffect(() => { if (autoPlantCode) setSelectedPlant(autoPlantCode); }, [autoPlantCode]);
 
   useEffect(() => {
-    if (!selectedPlant) { setPlantUnits([]); setPlantBuses([]); return; }
+    if (!selectedPlant) { setPlantUnits([]); setPlantBuses([]); setPlantLines([]); return; }
     plantUnitApi.getByPlant(selectedPlant).then((res) => setPlantUnits(res.data));
     plantBusApi.getAll(selectedPlant).then((res) => setPlantBuses(res.data));
+    // Lines in service come from the plant's lines in master data (as on the hydro log)
+    plantLineApi.getAll(selectedPlant).then((res) => setPlantLines(res.data)).catch(() => setPlantLines([]));
   }, [selectedPlant]);
 
   // Load plant equipment (pumps/transformers) from both unit and BOP hierarchies
@@ -1471,6 +1475,8 @@ export default function ThermalStationLogPage() {
 
   const getUnitName = (code: string) => plantUnits.find((u) => u.unitCode === code)?.unitName ?? code;
   const getBusName = (code: string) => plantBuses.find((b) => b.busCode === code)?.busName ?? code;
+  // Older logs stored bus codes here, so fall back to the bus name
+  const getLineName = (code: string) => plantLines.find((l) => l.lineCode === code)?.lineName ?? getBusName(code);
   const plantDisplayName = availablePlants.find((p) => p.plantCode === selectedPlant)?.plantName ?? selectedPlant;
   const timeline = log ? buildTimeline() : [];
   const totalItems = (log?.entries.length ?? 0) + (log?.conditions.length ?? 0) + (log?.gasReadings.length ?? 0) + shiftHandovers.length;
@@ -2043,10 +2049,17 @@ export default function ThermalStationLogPage() {
                   </Grid>
 
                   <Grid size={{ xs: 12, sm: 6 }}>
-                    {headerEditing ? renderMultiSelect(
-                      'Lines in Service',
-                      plantBuses.map((b) => ({ value: b.busCode, label: `${b.busName} (${b.busCode})` })),
-                      selectedBuses, setSelectedBuses, plantBuses.length === 0,
+                    {headerEditing ? (
+                      <Box>
+                        {renderMultiSelect(
+                          'Lines in Service',
+                          plantLines.map((l) => ({ value: l.lineCode, label: `${l.lineName} (${l.lineCode})` })),
+                          selectedBuses, setSelectedBuses, plantLines.length === 0,
+                        )}
+                        {plantLines.length === 0 && (
+                          <Typography variant="caption" color="text.secondary">No lines found in master data for this plant. Add them under Master Data, Plant Lines.</Typography>
+                        )}
+                      </Box>
                     ) : (
                       <Box>
                         <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5 }}>
@@ -2055,7 +2068,7 @@ export default function ThermalStationLogPage() {
                         <Stack direction="row" spacing={0.5} sx={{ mt: 0.5, flexWrap: 'wrap' }} useFlexGap>
                           {toArray(log.linesInService).length > 0
                             ? toArray(log.linesInService).map((code) => (
-                              <Chip key={code} label={getBusName(code)} size="small" color="error" variant="outlined" />
+                              <Chip key={code} label={getLineName(code)} size="small" color="error" variant="outlined" />
                             ))
                             : <Typography variant="body2" sx={{ fontStyle: 'italic', color: '#999' }}>Not specified</Typography>}
                         </Stack>
